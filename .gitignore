@@ -1,0 +1,7 @@
+node_modules/
+*.env
+package-lock.json
+*.log
+bot/node_modules/
+bot/.env
+bot/package-lock.json

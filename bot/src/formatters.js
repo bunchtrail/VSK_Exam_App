@@ -58,6 +58,8 @@ function formatAlternativeMatches(matches) {
   });
 
   lines.push('');
+  lines.push('Нажмите номер на клавиатуре под сообщением или отправьте цифру.');
+  lines.push('');
   lines.push('Отправьте уточнение, чтобы сузить ответ.');
 
   return lines.join('\n');
