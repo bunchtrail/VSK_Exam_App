@@ -1,0 +1,12 @@
+{
+  "name": "exam-telegram-bot",
+  "version": "1.0.0",
+  "description": "Telegram bot for querying VVK 2018 exam questions.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "node-telegram-bot-api": "^0.61.0"
+  }
+}
