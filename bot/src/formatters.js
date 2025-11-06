@@ -52,8 +52,10 @@ function formatAlternativeMatches(matches) {
       ? `${match.question.prompt.slice(0, 87)}…`
       : match.question.prompt;
 
+    const hasImageTag = match.question.hasImage ? ' [есть изображение]' : '';
+
     lines.push(
-      `${index + 1}. ${escapeHtml(prompt)} <i>(${escapeHtml(match.question.topic)})</i>`
+      `${index + 1}. ${escapeHtml(prompt + hasImageTag)} <i>(${escapeHtml(match.question.topic)})</i>`
     );
   });
 

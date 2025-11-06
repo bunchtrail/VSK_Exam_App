@@ -38,6 +38,8 @@ function transformQuestion(raw) {
   const options = extractOptions(raw);
   const { answers, answerSummary, answerTokens } = extractAnswers(raw, options);
 
+  const imagePath = extractImagePath(raw);
+
   return {
     uid: raw?.uid || String(raw?.index || raw?.source_number || ''),
     topic,
@@ -50,6 +52,8 @@ function transformQuestion(raw) {
     explanation,
     weight: Number(raw?.weight || 0),
     sourceNumber: raw?.source_number,
+    imagePath,
+    hasImage: Boolean(imagePath),
   };
 }
 
@@ -204,6 +208,24 @@ function extractAnswers(raw, options = []) {
     answerSummary,
     answerTokens,
   };
+}
+
+function extractImagePath(raw) {
+  const candidates = [];
+  if (raw?.assets?.image) candidates.push(raw.assets.image);
+  if (raw?.interaction?.image) candidates.push(raw.interaction.image);
+  if (raw?.image) candidates.push(raw.image);
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) {
+      const found = candidate.find(Boolean);
+      if (found) return normalizeWhitespace(String(found));
+    } else if (candidate) {
+      return normalizeWhitespace(String(candidate));
+    }
+  }
+
+  return '';
 }
 
 module.exports = {
