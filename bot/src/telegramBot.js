@@ -10,6 +10,8 @@ const { normalizeWhitespace, escapeHtml } = require('./textUtils');
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
 const IMAGE_CACHE = new Map();
 const SELECTION_TTL_MS = 5 * 60 * 1000;
+const SEARCH_RESULTS_LIMIT = 24;
+const ALTERNATIVE_PAGE_SIZE = 6;
 
 async function startBot({ token, polling = true }) {
   const questions = await loadQuestions();
@@ -86,7 +88,7 @@ async function startBot({ token, polling = true }) {
         return;
       }
 
-      const results = searchEngine.search(cleaned, 3);
+      const results = searchEngine.search(cleaned, SEARCH_RESULTS_LIMIT);
 
       if (!results.length) {
         await bot.sendMessage(
@@ -103,12 +105,10 @@ async function startBot({ token, polling = true }) {
         const selection = createSelection(cleaned, others);
         pendingSelections.set(chatId, selection);
 
-        await bot.sendMessage(chatId, formatAlternativeMatches(others), {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: buildAlternativeKeyboard(others, selection.key),
-          },
-        });
+        const sent = await showAlternativeMatches(bot, chatId, selection, 0);
+        if (!sent) {
+          pendingSelections.delete(chatId);
+        }
       } else {
         pendingSelections.delete(chatId);
       }
@@ -129,6 +129,67 @@ async function startBot({ token, polling = true }) {
         return;
       }
 
+      const chatId = message.chat.id;
+
+      if (data.startsWith('altmore:')) {
+        const [, key = '', offsetRaw = ''] = data.split(':');
+        const offset = Number.parseInt(offsetRaw, 10);
+        const selection = pendingSelections.get(chatId);
+
+        if (
+          !selection ||
+          selection.key !== key ||
+          (typeof selection.messageId === 'number' &&
+            selection.messageId !== message.message_id)
+        ) {
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Этот список вариантов устарел. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        if (!isSelectionActive(selection)) {
+          pendingSelections.delete(chatId);
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Этот список вариантов устарел. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        if (!Number.isInteger(offset) || offset < 0) {
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Невозможно открыть этот список. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        const success = await showAlternativeMatches(
+          bot,
+          chatId,
+          selection,
+          offset,
+          message.message_id
+        );
+
+        if (!success) {
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Не удалось показать дополнительные варианты. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        await bot.answerCallbackQuery({ callback_query_id: query.id });
+        return;
+      }
+
       if (!data.startsWith('alt:')) {
         await bot.answerCallbackQuery({ callback_query_id: query.id });
         return;
@@ -136,10 +197,21 @@ async function startBot({ token, polling = true }) {
 
       const [, key = '', indexRaw = ''] = data.split(':');
       const index = Number.parseInt(indexRaw, 10);
-      const chatId = message.chat.id;
       const selection = pendingSelections.get(chatId);
 
       if (!selection || selection.key !== key) {
+        await bot.answerCallbackQuery({
+          callback_query_id: query.id,
+          text: 'Этот список вариантов устарел. Отправьте новый запрос.',
+          show_alert: true,
+        });
+        return;
+      }
+
+      if (
+        typeof selection.messageId === 'number' &&
+        selection.messageId !== message.message_id
+      ) {
         await bot.answerCallbackQuery({
           callback_query_id: query.id,
           text: 'Этот список вариантов устарел. Отправьте новый запрос.',
@@ -185,16 +257,78 @@ async function startBot({ token, polling = true }) {
   return bot;
 }
 
-function buildAlternativeKeyboard(matches, key) {
+async function showAlternativeMatches(bot, chatId, selection, requestedOffset, messageId) {
+  const total = selection.variants.length;
+  if (!total) {
+    return false;
+  }
+
+  const maxOffset = Math.max(0, total - 1);
+  const numericOffset = Number.isFinite(requestedOffset)
+    ? Math.floor(requestedOffset)
+    : 0;
+  const offset = Math.min(Math.max(0, numericOffset), maxOffset);
+  const matches = selection.variants.slice(offset, offset + ALTERNATIVE_PAGE_SIZE);
+
+  if (!matches.length) {
+    return false;
+  }
+
+  const replyMarkup = {
+    inline_keyboard: buildAlternativeKeyboard(matches, selection.key, offset, total),
+  };
+  const text = formatAlternativeMatches(matches, offset, total);
+
+  try {
+    if (messageId) {
+      await bot.editMessageText(text, {
+        chat_id: chatId,
+        message_id: messageId,
+        parse_mode: 'HTML',
+        reply_markup: replyMarkup,
+      });
+      selection.messageId = messageId;
+    } else {
+      const response = await bot.sendMessage(chatId, text, {
+        parse_mode: 'HTML',
+        reply_markup: replyMarkup,
+      });
+      selection.messageId = response.message_id;
+    }
+
+    return true;
+  } catch (error) {
+    console.error('Failed to deliver alternative matches', error);
+    return false;
+  }
+}
+
+function buildAlternativeKeyboard(matches, key, offset, total) {
   const buttons = matches.map((_, index) => ({
-    text: String(index + 1),
-    callback_data: `alt:${key}:${index}`,
+    text: String(offset + index + 1),
+    callback_data: `alt:${key}:${offset + index}`,
   }));
 
   const rows = [];
   for (let i = 0; i < buttons.length; i += 3) {
     rows.push(buttons.slice(i, i + 3));
   }
+
+  const navButtons = [];
+  if (offset > 0) {
+    const prevOffset = Math.max(0, offset - ALTERNATIVE_PAGE_SIZE);
+    navButtons.push({ text: '◀ Назад', callback_data: `altmore:${key}:${prevOffset}` });
+  }
+
+  const nextOffset = offset + matches.length;
+  if (nextOffset < total) {
+    navButtons.push({ text: 'Ещё ▶', callback_data: `altmore:${key}:${nextOffset}` });
+  }
+
+  if (navButtons.length) {
+    rows.push(navButtons);
+  }
+
   return rows;
 }
 
@@ -307,6 +441,7 @@ function createSelection(query, variants) {
     queryHash,
     variants,
     createdAt: Date.now(),
+    messageId: null,
   };
 }
 

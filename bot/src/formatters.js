@@ -43,7 +43,7 @@ function formatAnswer(result) {
   return lines.join('\n');
 }
 
-function formatAlternativeMatches(matches) {
+function formatAlternativeMatches(matches, offset, total) {
   const lines = [];
   lines.push('<b>Другие совпадения:</b>');
 
@@ -53,14 +53,27 @@ function formatAlternativeMatches(matches) {
       : match.question.prompt;
 
     const hasImageTag = match.question.hasImage ? ' [есть изображение]' : '';
-
+    const number = offset + index + 1;
     lines.push(
-      `${index + 1}. ${escapeHtml(prompt + hasImageTag)} <i>(${escapeHtml(match.question.topic)})</i>`
+      `${number}. ${escapeHtml(prompt + hasImageTag)} <i>(${escapeHtml(match.question.topic)})</i>`
     );
   });
 
   lines.push('');
   lines.push('Нажмите номер на клавиатуре под сообщением или отправьте цифру.');
+
+  if (matches.length && (total > matches.length || offset > 0)) {
+    const from = offset + 1;
+    const to = offset + matches.length;
+    const base = `Показаны ${from}–${to} из ${total}.`;
+    if (to < total) {
+      const extra = offset > 0 ? ' Используйте «◀ Назад», чтобы вернуться.' : '';
+      lines.push(`${base} Нажмите «Ещё ▶», чтобы увидеть дополнительные варианты.${extra}`);
+    } else if (from > 1) {
+      lines.push(`${base} Используйте «◀ Назад», чтобы вернуться.`);
+    }
+  }
+
   lines.push('');
   lines.push('Отправьте уточнение, чтобы сузить ответ.');
 
