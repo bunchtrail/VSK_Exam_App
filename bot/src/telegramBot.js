@@ -73,6 +73,14 @@ async function startBot({ token, polling = true }) {
           return;
         }
 
+        if (!selection.listMessageId) {
+          await bot.sendMessage(
+            chatId,
+            'Чтобы выбрать вариант, сначала нажмите кнопку «Показать другие совпадения».'
+          );
+          return;
+        }
+
         const index = Number.parseInt(cleaned, 10) - 1;
         const match = selection.variants[index];
 
@@ -99,16 +107,20 @@ async function startBot({ token, polling = true }) {
       }
 
       const [best, ...others] = results;
-      await respondWithMatch(bot, chatId, best);
+      const selection = others.length ? createSelection(cleaned, others) : null;
+      const replyMarkup = selection
+        ? {
+            inline_keyboard: [
+              [{ text: 'Показать другие совпадения', callback_data: `altshow:${selection.key}:0` }],
+            ],
+          }
+        : undefined;
 
-      if (others.length) {
-        const selection = createSelection(cleaned, others);
+      const messageId = await respondWithMatch(bot, chatId, best, { replyMarkup });
+
+      if (selection) {
+        selection.triggerMessageId = Number.isInteger(messageId) ? messageId : null;
         pendingSelections.set(chatId, selection);
-
-        const sent = await showAlternativeMatches(bot, chatId, selection, 0);
-        if (!sent) {
-          pendingSelections.delete(chatId);
-        }
       } else {
         pendingSelections.delete(chatId);
       }
@@ -131,6 +143,76 @@ async function startBot({ token, polling = true }) {
 
       const chatId = message.chat.id;
 
+      if (data.startsWith('altshow:')) {
+        const [, key = '', offsetRaw = '0'] = data.split(':');
+        const offset = Number.parseInt(offsetRaw, 10);
+        const selection = pendingSelections.get(chatId);
+
+        if (!selection || selection.key !== key) {
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Этот список вариантов устарел. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        if (
+          typeof selection.triggerMessageId === 'number' &&
+          selection.triggerMessageId !== message.message_id
+        ) {
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Этот запрос устарел. Отправьте новый.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        if (!isSelectionActive(selection)) {
+          pendingSelections.delete(chatId);
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Этот список вариантов устарел. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        if (!Number.isInteger(offset) || offset < 0) {
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Невозможно показать варианты. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        const targetMessageId = Number.isInteger(selection.listMessageId)
+          ? selection.listMessageId
+          : undefined;
+
+        const success = await showAlternativeMatches(
+          bot,
+          chatId,
+          selection,
+          offset,
+          targetMessageId
+        );
+
+        if (!success) {
+          await bot.answerCallbackQuery({
+            callback_query_id: query.id,
+            text: 'Не удалось показать дополнительные варианты. Отправьте новый запрос.',
+            show_alert: true,
+          });
+          return;
+        }
+
+        await bot.answerCallbackQuery({ callback_query_id: query.id });
+        return;
+      }
+
       if (data.startsWith('altmore:')) {
         const [, key = '', offsetRaw = ''] = data.split(':');
         const offset = Number.parseInt(offsetRaw, 10);
@@ -139,8 +221,8 @@ async function startBot({ token, polling = true }) {
         if (
           !selection ||
           selection.key !== key ||
-          (typeof selection.messageId === 'number' &&
-            selection.messageId !== message.message_id)
+          (typeof selection.listMessageId === 'number' &&
+            selection.listMessageId !== message.message_id)
         ) {
           await bot.answerCallbackQuery({
             callback_query_id: query.id,
@@ -209,8 +291,8 @@ async function startBot({ token, polling = true }) {
       }
 
       if (
-        typeof selection.messageId === 'number' &&
-        selection.messageId !== message.message_id
+        typeof selection.listMessageId === 'number' &&
+        selection.listMessageId !== message.message_id
       ) {
         await bot.answerCallbackQuery({
           callback_query_id: query.id,
@@ -287,13 +369,13 @@ async function showAlternativeMatches(bot, chatId, selection, requestedOffset, m
         parse_mode: 'HTML',
         reply_markup: replyMarkup,
       });
-      selection.messageId = messageId;
+      selection.listMessageId = messageId;
     } else {
       const response = await bot.sendMessage(chatId, text, {
         parse_mode: 'HTML',
         reply_markup: replyMarkup,
       });
-      selection.messageId = response.message_id;
+      selection.listMessageId = response.message_id;
     }
 
     return true;
@@ -332,13 +414,18 @@ function buildAlternativeKeyboard(matches, key, offset, total) {
   return rows;
 }
 
-async function respondWithMatch(bot, chatId, match) {
-  await bot.sendMessage(chatId, formatAnswer(match), { parse_mode: 'HTML' });
+async function respondWithMatch(bot, chatId, match, options = {}) {
+  const { replyMarkup } = options;
+  const response = await bot.sendMessage(chatId, formatAnswer(match), {
+    parse_mode: 'HTML',
+    reply_markup: replyMarkup,
+  });
   try {
     await sendQuestionImage(bot, chatId, match.question);
   } catch (error) {
     console.error('Failed to send question image', error);
   }
+  return response?.message_id;
 }
 
 async function sendQuestionImage(bot, chatId, question) {
@@ -441,7 +528,8 @@ function createSelection(query, variants) {
     queryHash,
     variants,
     createdAt: Date.now(),
-    messageId: null,
+    listMessageId: null,
+    triggerMessageId: null,
   };
 }
 

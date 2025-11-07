@@ -1120,8 +1120,25 @@ select.form-control {
 
 .screen-header h2 {
   margin: 0;
+}
+
+.screen-title-group {
   flex: 1;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.screen-scope-badge {
+  font-size: var(--font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: var(--space-2) var(--space-10);
+  border-radius: var(--radius-full);
+  background: rgba(var(--color-teal-500-rgb), 0.12);
+  color: var(--color-teal-700);
 }
 
 .question-counter {
@@ -1265,6 +1282,28 @@ select.form-control {
   color: var(--color-text-secondary);
   font-size: var(--font-size-sm);
   line-height: 1.4;
+}
+
+.mode-card--accent {
+  border-color: rgba(var(--color-teal-500-rgb), 0.35);
+  background: linear-gradient(135deg, rgba(var(--color-teal-500-rgb), 0.08), var(--color-surface));
+}
+
+.mode-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4) var(--space-10);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  background: var(--color-secondary);
+  color: var(--color-text);
+}
+
+.mode-chip--accent {
+  background: rgba(var(--color-teal-500-rgb), 0.12);
+  color: var(--color-teal-700);
 }
 
 /* Вопросы */
@@ -1672,6 +1711,78 @@ select.form-control {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* Режим задач и формул */
+.tasks-hero {
+  background: rgba(var(--color-teal-500-rgb), 0.08);
+  border: 1px solid rgba(var(--color-teal-500-rgb), 0.2);
+  border-radius: var(--radius-lg);
+  padding: var(--space-20);
+  margin-bottom: var(--space-20);
+  font-size: var(--font-size-md);
+  line-height: 1.5;
+}
+
+.tasks-stats-grid {
+  margin-bottom: var(--space-20);
+}
+
+.tasks-progress {
+  margin-bottom: var(--space-20);
+}
+
+.tasks-empty-note {
+  text-align: center;
+  color: var(--color-text-secondary);
+  margin-bottom: var(--space-24);
+}
+
+.tasks-mode-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-16);
+}
+
+.tasks-mode-action {
+  border: 1px solid var(--color-card-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-16);
+  background: var(--color-surface);
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  transition: border-color var(--duration-normal) var(--ease-standard), transform var(--duration-normal) var(--ease-standard), opacity var(--duration-normal) var(--ease-standard);
+}
+
+.tasks-mode-action:hover:not(.tasks-mode-action--disabled) {
+  border-color: var(--color-primary);
+  transform: translateY(-2px);
+}
+
+.tasks-mode-action__icon {
+  font-size: 32px;
+}
+
+.tasks-mode-action__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.tasks-mode-action__title {
+  font-weight: var(--font-weight-semibold);
+}
+
+.tasks-mode-action__meta {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
+.tasks-mode-action--disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 /* Статистика тренировки */

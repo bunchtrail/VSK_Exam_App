@@ -104,6 +104,13 @@
                     <p>Прохождение тестов с проверкой ответов</p>
                 </button>
 
+                <button class="mode-card mode-card--accent" id="tasks-formulas-mode" data-mode="tasks-formulas">
+                    <div class="mode-icon">🧮</div>
+                    <h3>ЗАДАЧИ И ФОРМУЛЫ</h3>
+                    <p>Расчётные вопросы и ключевые формулы</p>
+                    <span class="mode-chip mode-chip--accent hidden" id="tasks-mode-count">0</span>
+                </button>
+
                 <button class="mode-card" id="errors-mode" data-mode="errors">
                     <div class="mode-icon">🔍</div>
                     <h3>ИСПРАВЛЕНИЕ ОШИБОК</h3>
@@ -128,7 +135,10 @@
         <div id="study-screen" class="screen">
             <div class="screen-header">
                 <button class="btn btn--outline" id="back-from-study">← Назад</button>
-                <h2>Режим УЧЕБА</h2>
+                <div class="screen-title-group">
+                    <h2>Режим УЧЕБА</h2>
+                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                </div>
                 <div class="question-counter">
                     <span id="study-current">1</span> / <span id="study-total">10</span>
                 </div>
@@ -158,7 +168,10 @@
         <div id="practice-screen" class="screen">
             <div class="screen-header">
                 <button class="btn btn--outline" id="back-from-practice">← Назад</button>
-                <h2>Режим ТРЕНИРОВКА</h2>
+                <div class="screen-title-group">
+                    <h2>Режим ТРЕНИРОВКА</h2>
+                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                </div>
                 <div class="question-counter">
                     <span id="practice-current">1</span> / <span id="practice-total">10</span>
                 </div>
@@ -176,7 +189,7 @@
                 </div>
             </div>
 
-            <div class="question-container">
+         <div class="question-container">
                 <div class="question-card">
                     <div class="question-text" id="practice-question"></div>
                     <div class="question-meta" id="practice-question-meta"></div>
@@ -194,11 +207,82 @@
             </div>
         </div>
 
+        <!-- Режим ЗАДАЧИ И ФОРМУЛЫ -->
+        <div id="tasks-formulas-screen" class="screen">
+            <div class="screen-header">
+                <button class="btn btn--outline" id="back-from-tasks">← В меню</button>
+                <div class="screen-title-group">
+                    <h2>Режим «Задачи и формулы»</h2>
+                </div>
+                <div class="question-counter" aria-live="polite">
+                    <span id="tasks-scope-label">Специальный фильтр</span>
+                </div>
+            </div>
+
+            <div class="tasks-hero">
+                <p>Здесь собраны вопросы, которые требуют расчётов, подстановок в формулы и оценки надёжности. Выберите подходящий режим, чтобы проработать только такие задания.</p>
+            </div>
+
+            <div class="stats-grid tasks-stats-grid">
+                <div class="stat-card">
+                    <div class="stat-number" id="tasks-total">0</div>
+                    <div class="stat-label">Всего задач</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="tasks-studied">0</div>
+                    <div class="stat-label">Изучено</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-number" id="tasks-correct">0</div>
+                    <div class="stat-label">Решено верно</div>
+                </div>
+            </div>
+
+            <div class="progress-container tasks-progress">
+                <div class="progress-label">Прогресс задач</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="tasks-progress"></div>
+                </div>
+                <div class="progress-text" id="tasks-progress-percent">0%</div>
+            </div>
+
+            <p class="tasks-empty-note hidden" id="tasks-empty-note" aria-live="polite">
+                Пока нет задач и формул в источнике данных. Добавьте новые вопросы или отключите фильтр.
+            </p>
+
+            <div class="tasks-mode-actions">
+                <button class="tasks-mode-action" data-task-mode="study">
+                    <span class="tasks-mode-action__icon" aria-hidden="true">📚</span>
+                    <span class="tasks-mode-action__text">
+                        <span class="tasks-mode-action__title">Учёба</span>
+                        <span class="tasks-mode-action__meta">с объяснениями</span>
+                    </span>
+                </button>
+                <button class="tasks-mode-action" data-task-mode="practice">
+                    <span class="tasks-mode-action__icon" aria-hidden="true">🎯</span>
+                    <span class="tasks-mode-action__text">
+                        <span class="tasks-mode-action__title">Тренировка</span>
+                        <span class="tasks-mode-action__meta">с мгновенной проверкой</span>
+                    </span>
+                </button>
+                <button class="tasks-mode-action" data-task-mode="exam">
+                    <span class="tasks-mode-action__icon" aria-hidden="true">🧪</span>
+                    <span class="tasks-mode-action__text">
+                        <span class="tasks-mode-action__title">Экзамен</span>
+                        <span class="tasks-mode-action__meta">без подсказок</span>
+                    </span>
+                </button>
+            </div>
+        </div>
+
          <!-- Режим ЭКЗАМЕН -->
          <div id="exam-screen" class="screen">
            <div class="screen-header">
              <button class="btn btn--outline" id="back-from-exam">← Назад</button>
-             <h2>Режим ЭКЗАМЕН</h2>
+             <div class="screen-title-group">
+               <h2>Режим ЭКЗАМЕН</h2>
+               <div class="screen-scope-badge hidden" aria-live="polite"></div>
+             </div>
              <div class="question-counter">
                <span id="exam-current">1</span> / <span id="exam-total">0</span>
              </div>
@@ -231,7 +315,10 @@
         <div id="errors-screen" class="screen">
             <div class="screen-header">
                 <button class="btn btn--outline" id="back-from-errors">← Назад</button>
-                <h2>Исправление ошибок</h2>
+                <div class="screen-title-group">
+                    <h2>Исправление ошибок</h2>
+                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                </div>
                 <div class="question-counter">
                     <span id="errors-current">1</span> / <span id="errors-total">0</span>
                 </div>
@@ -271,7 +358,10 @@
         <div id="review-screen" class="screen">
             <div class="screen-header">
                 <button class="btn btn--outline" id="back-from-review">← Назад</button>
-                <h2>Режим ПОВТОРЕНИЕ</h2>
+                <div class="screen-title-group">
+                    <h2>Режим ПОВТОРЕНИЕ</h2>
+                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                </div>
                 <div class="question-counter">
                     <span id="review-current">1</span> / <span id="review-total">0</span>
                 </div>

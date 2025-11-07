@@ -18,6 +18,45 @@ const userProgress = {
 // Хранилище прогресса в localStorage
 const LOCAL_STORAGE_PROGRESS_KEY = 'app-progress-v1';
 const LOCAL_STORAGE_SETTINGS_KEY = 'app-settings-v1';
+const LOCAL_STORAGE_SCOPE_KEY = 'app-question-scope';
+
+const QUESTION_SCOPE_DEFAULT = 'all';
+const QUESTION_SCOPE_TASKS_FORMULAS = 'tasks-formulas';
+
+const QUESTION_SCOPE_LABELS = {
+    [QUESTION_SCOPE_TASKS_FORMULAS]: 'Задачи и формулы'
+};
+
+const TASK_SCOPE_TOPIC_MATCHERS = [
+    'задач',
+    'оценка производительности',
+    'надёжность и живучесть',
+    'надежность и живучесть',
+    'оценка производительности впвс'
+];
+
+const TASK_SCOPE_KEYWORDS = [
+    'задач',
+    'формул',
+    'рассчит',
+    'расчет',
+    'расчёт',
+    'вычисл',
+    'найд',
+    'определ',
+    'коэффициент',
+    'значение',
+    'скорост',
+    'пропускн',
+    'время',
+    'пусть',
+    'готовност',
+    'производит'
+];
+
+const TASK_SCOPE_SYMBOLS = ['=', '+', '-', '×', '∙', '*', '/', '%', ':'];
+
+const SCOPES_IGNORE_SECTION = new Set([QUESTION_SCOPE_TASKS_FORMULAS]);
 
 function serializeProgress(progress) {
     return JSON.stringify({
@@ -46,6 +85,7 @@ function deserializeProgress(serialized) {
 
 function saveProgress() {
     safeWriteLocalStorage(LOCAL_STORAGE_PROGRESS_KEY, serializeProgress(userProgress));
+    updateTasksFormulasStats();
 }
 
 function loadProgress() {
@@ -77,6 +117,45 @@ function loadAppSettings() {
         }
     } catch (error) {
         console.warn('Не удалось загрузить настройки. Используются значения по умолчанию.', error);
+    }
+}
+
+function initializeQuestionScopePreference() {
+    const savedScope = safeReadLocalStorage(LOCAL_STORAGE_SCOPE_KEY);
+    if (savedScope === QUESTION_SCOPE_TASKS_FORMULAS) {
+        shouldRestoreTasksScopeOnLoad = true;
+    } else {
+        shouldRestoreTasksScopeOnLoad = false;
+        if (savedScope && savedScope !== QUESTION_SCOPE_DEFAULT) {
+            safeRemoveLocalStorage(LOCAL_STORAGE_SCOPE_KEY);
+        }
+    }
+}
+
+function setQuestionScope(scope, { persist = true } = {}) {
+    const normalizedScope = scope || QUESTION_SCOPE_DEFAULT;
+    if (normalizedScope === currentQuestionScope) {
+        if (persist) {
+            persistQuestionScope(normalizedScope);
+        }
+        return;
+    }
+
+    currentQuestionScope = normalizedScope;
+
+    if (persist) {
+        persistQuestionScope(normalizedScope);
+    }
+
+    updateScopeBadgeForActiveScreen();
+    updateTasksFormulasStats();
+}
+
+function persistQuestionScope(scope) {
+    if (scope === QUESTION_SCOPE_DEFAULT) {
+        safeRemoveLocalStorage(LOCAL_STORAGE_SCOPE_KEY);
+    } else {
+        safeWriteLocalStorage(LOCAL_STORAGE_SCOPE_KEY, scope);
     }
 }
 
@@ -137,6 +216,10 @@ const defaultAppSettings = {
 const appSettings = {
     ...defaultAppSettings
 };
+
+let currentQuestionScope = QUESTION_SCOPE_DEFAULT;
+let lastUsedQuestionScope = QUESTION_SCOPE_DEFAULT;
+let shouldRestoreTasksScopeOnLoad = false;
 
 // Fallback данные для демонстрации
 const fallbackData = {
@@ -396,6 +479,66 @@ function transformQuestion(raw) {
     return question;
 }
 
+const QUESTION_SCOPE_PREDICATES = {
+    [QUESTION_SCOPE_TASKS_FORMULAS]: isTaskOrFormulaQuestion
+};
+
+function isTaskOrFormulaQuestion(question) {
+    if (!question) {
+        return false;
+    }
+
+    const topic = String(question.topic || question.section || '').toLowerCase();
+    if (topic && TASK_SCOPE_TOPIC_MATCHERS.some((token) => topic.includes(token))) {
+        return true;
+    }
+
+    const promptSource = question.prompt || question.question || '';
+    const prompt = String(promptSource).toLowerCase();
+    if (!prompt) {
+        return false;
+    }
+
+    if (prompt.includes('формул')) {
+        return true;
+    }
+
+    const hasKeyword = TASK_SCOPE_KEYWORDS.some((token) => prompt.includes(token));
+    if (!hasKeyword) {
+        return false;
+    }
+
+    const hasNumbers = /\d/.test(prompt);
+    const hasSymbols = TASK_SCOPE_SYMBOLS.some((symbol) => prompt.includes(symbol));
+
+    return hasNumbers || hasSymbols;
+}
+
+function applyQuestionScope(questions, scope = currentQuestionScope) {
+    const predicate = QUESTION_SCOPE_PREDICATES[scope];
+    if (!predicate) {
+        return questions;
+    }
+
+    return questions.filter((question) => {
+        try {
+            return predicate(question);
+        } catch (error) {
+            console.warn('Ошибка фильтрации вопроса по области', scope, error);
+
+            return false;
+        }
+    });
+}
+
+function getQuestionScopeLabel(scope) {
+    return QUESTION_SCOPE_LABELS[scope] || '';
+}
+
+function scopeIgnoresSection(scope) {
+    return Boolean(scope && SCOPES_IGNORE_SECTION.has(scope));
+}
+
 function buildExplanationForQuestion(question) {
     switch (question.type) {
         case 'single_choice': {
@@ -617,6 +760,7 @@ document.addEventListener('DOMContentLoaded', function() {
     initializeSidebarVisibility();
     loadProgress();
     loadAppSettings();
+    initializeQuestionScopePreference();
     loadQuestionsData();
     initializeApp();
     updateMainStats();
@@ -634,6 +778,7 @@ async function loadQuestionsData() {
         populateSectionSelector(sections);
         migrateProgressIdsToUids();
         updateMainStats();
+        afterQuestionsReady();
         return;
     }
 
@@ -645,6 +790,7 @@ async function loadQuestionsData() {
         populateSectionSelector(sections);
         migrateProgressIdsToUids();
         updateMainStats();
+        afterQuestionsReady();
         console.log('Данные загружены из локального файла:', questionsData.length, 'вопросов');
 
         return;
@@ -661,6 +807,7 @@ async function loadQuestionsData() {
             populateSectionSelector(sections);
             migrateProgressIdsToUids();
             updateMainStats();
+            afterQuestionsReady();
             console.log('Данные загружены из удалённого источника:', questionsData.length, 'вопросов');
 
             return;
@@ -676,7 +823,18 @@ async function loadQuestionsData() {
     populateSectionSelector(sections);
     migrateProgressIdsToUids();
     updateMainStats();
+    afterQuestionsReady();
     console.log('Fallback данные загружены:', questionsData.length, 'вопросов');
+}
+
+function afterQuestionsReady() {
+    updateTasksFormulasStats();
+
+    if (shouldRestoreTasksScopeOnLoad) {
+        shouldRestoreTasksScopeOnLoad = false;
+        console.log('Восстановление режима задач и формул из предыдущей сессии');
+        startMode(QUESTION_SCOPE_TASKS_FORMULAS);
+    }
 }
 
 // Безопасный fetch JSON с проверкой статуса
@@ -851,10 +1009,30 @@ function initializeApp() {
         if (button) {
             button.addEventListener('click', (e) => {
                 e.preventDefault();
-                console.log('Возврат в главное меню');
-                showScreen('main-menu');
+                console.log('Возврат к предыдущему экрану');
+                navigateToHomeScreen();
             });
         }
+    });
+
+    const tasksBackBtn = document.getElementById('back-from-tasks');
+    if (tasksBackBtn) {
+        tasksBackBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            console.log('Выход из режима задач и формул');
+            exitTasksFormulasHub();
+        });
+    }
+
+    document.querySelectorAll('[data-task-mode]').forEach((button) => {
+        button.addEventListener('click', (e) => {
+            e.preventDefault();
+            const targetMode = button.getAttribute('data-task-mode');
+            if (!targetMode) {
+                return;
+            }
+            startMode(targetMode, { scopeOverride: QUESTION_SCOPE_TASKS_FORMULAS });
+        });
     });
 
     // Контролы режима УЧЕБА
@@ -1061,10 +1239,40 @@ function showScreen(screenId) {
     if (targetScreen) {
         targetScreen.classList.add('active');
 
+        updateScopeBadgeForScreen(screenId);
         // Фокус на заголовок активного экрана
         focusScreenHeading(screenId);
     } else {
         console.error('Экран не найден:', screenId);
+    }
+}
+
+function updateScopeBadgeForScreen(screenId) {
+    const badge = document.querySelector(`#${screenId} .screen-scope-badge`);
+    if (!badge) {
+        return;
+    }
+
+    const isDefaultScope = currentQuestionScope === QUESTION_SCOPE_DEFAULT;
+    const scopeLabel = getQuestionScopeLabel(currentQuestionScope);
+
+    if (isDefaultScope || !scopeLabel) {
+        badge.classList.add('hidden');
+        badge.textContent = '';
+        badge.removeAttribute('data-scope');
+
+        return;
+    }
+
+    badge.classList.remove('hidden');
+    badge.textContent = scopeLabel;
+    badge.setAttribute('data-scope', currentQuestionScope);
+}
+
+function updateScopeBadgeForActiveScreen() {
+    const activeScreen = document.querySelector('.screen.active');
+    if (activeScreen) {
+        updateScopeBadgeForScreen(activeScreen.id);
     }
 }
 
@@ -1143,7 +1351,7 @@ document.addEventListener('keydown', (event) => {
 
         if (!document.getElementById('main-menu')?.classList.contains('active')) {
             event.preventDefault();
-            showScreen('main-menu');
+            navigateToHomeScreen();
             return;
         }
     }
@@ -1232,7 +1440,13 @@ document.addEventListener('keydown', (event) => {
 
     if (lowerKey === 'm') {
         event.preventDefault();
-        showScreen('main-menu');
+        handleMainMenuShortcut();
+        return;
+    }
+
+    if (lowerKey === 't') {
+        event.preventDefault();
+        startMode(QUESTION_SCOPE_TASKS_FORMULAS);
         return;
     }
 
@@ -1268,18 +1482,35 @@ document.addEventListener('keydown', (event) => {
 });
 
 // Запуск режима
-function startMode(mode) {
-    console.log('Запуск режима:', mode);
+function startMode(mode, { scopeOverride = null } = {}) {
+    console.log('Запуск режима:', mode, scopeOverride ? `(scope: ${scopeOverride})` : '');
     currentMode = mode;
+
+    if (mode === QUESTION_SCOPE_TASKS_FORMULAS) {
+        startTasksFormulasHub();
+        return;
+    }
+
     const sectionSelectEl = document.getElementById(ELEMENT_ID_SECTION_SELECT_SIDEBAR);
     currentSection = sectionSelectEl ? (sectionSelectEl.value || '') : '';
-    
-    // Фильтрация вопросов по разделу
-    let filteredQuestions = currentSection ? 
-        questionsData.filter(q => q.section === currentSection) : 
-        questionsData;
-    
-    console.log('Отфильтровано вопросов:', filteredQuestions.length);
+
+    const effectiveScope = scopeOverride || currentQuestionScope || QUESTION_SCOPE_DEFAULT;
+    if (scopeOverride && scopeOverride !== currentQuestionScope) {
+        setQuestionScope(scopeOverride);
+    }
+    lastUsedQuestionScope = effectiveScope;
+
+    const ignoreSection = scopeIgnoresSection(effectiveScope);
+
+    let filteredQuestions = ignoreSection
+        ? [...questionsData]
+        : (currentSection
+            ? questionsData.filter(q => q.section === currentSection)
+            : questionsData);
+
+    filteredQuestions = applyQuestionScope(filteredQuestions, effectiveScope);
+
+    console.log('Отфильтровано вопросов:', filteredQuestions.length, 'для области', effectiveScope);
     
     switch(mode) {
         case 'study':
@@ -1302,6 +1533,74 @@ function startMode(mode) {
     }
 }
 
+function startTasksFormulasHub() {
+    const hasData = Boolean(questionsData.length);
+    const tasksCount = getTasksFormulasQuestions().length;
+    setQuestionScope(QUESTION_SCOPE_TASKS_FORMULAS);
+    if (!hasData) {
+        showToast('Данные ещё загружаются, попробуйте позже.');
+    } else if (!tasksCount) {
+        showToast('В источнике нет задач и формул. Проверьте обновления данных.');
+    }
+    showScreen('tasks-formulas-screen');
+    const scopeLabelEl = document.getElementById('tasks-scope-label');
+    if (scopeLabelEl) {
+        scopeLabelEl.textContent = getQuestionScopeLabel(QUESTION_SCOPE_TASKS_FORMULAS) || 'Специальный фильтр';
+    }
+    updateTasksFormulasStats();
+}
+
+function exitTasksFormulasHub() {
+    setQuestionScope(QUESTION_SCOPE_DEFAULT);
+    showScreen('main-menu');
+}
+
+function navigateToHomeScreen() {
+    if (currentQuestionScope === QUESTION_SCOPE_TASKS_FORMULAS) {
+        showScreen('tasks-formulas-screen');
+        updateTasksFormulasStats();
+
+        return;
+    }
+
+    showScreen('main-menu');
+}
+
+function handleMainMenuShortcut() {
+    if (currentQuestionScope === QUESTION_SCOPE_TASKS_FORMULAS) {
+        const tasksScreen = document.getElementById('tasks-formulas-screen');
+        if (tasksScreen && tasksScreen.classList.contains('active')) {
+            exitTasksFormulasHub();
+        } else {
+            showScreen('tasks-formulas-screen');
+            updateTasksFormulasStats();
+        }
+
+        return;
+    }
+
+    showScreen('main-menu');
+}
+
+function getEmptyQuestionPoolMessage({ requireVariants = false } = {}) {
+    const sectionMessage = 'Нет доступных вопросов в выбранном разделе.';
+    const genericMessage = 'Нет доступных вопросов для этого режима.';
+
+    if (lastUsedQuestionScope === QUESTION_SCOPE_TASKS_FORMULAS) {
+        return requireVariants
+            ? 'В подборке задач и формул нет вопросов с вариантами ответов. Попробуйте режим «Учёба» или отключите фильтр.'
+            : 'Нет задач и формул, подходящих под текущий фильтр.';
+    }
+
+    if (requireVariants) {
+        return currentSection
+            ? 'В выбранном разделе нет вопросов с вариантами ответов. Попробуйте другой раздел или режим.'
+            : 'Нет вопросов с вариантами ответов для этого режима.';
+    }
+
+    return currentSection ? sectionMessage : genericMessage;
+}
+
 // РЕЖИМ УЧЕБА
 function startStudyMode(questions) {
     console.log('Старт режима УЧЕБА с', questions.length, 'вопросами');
@@ -1309,7 +1608,7 @@ function startStudyMode(questions) {
     currentQuestionIndex = 0;
     
     if (currentQuestions.length === 0) {
-        showToast('Нет доступных вопросов в выбранном разделе');
+        showToast(getEmptyQuestionPoolMessage());
         return;
     }
     
@@ -1507,7 +1806,7 @@ function nextStudyQuestion() {
         showToast('Режим изучения завершен!');
         updateMainStats();
         saveProgress();
-        showScreen('main-menu');
+        navigateToHomeScreen();
         return;
     }
     
@@ -1555,7 +1854,7 @@ function startPracticeMode(questions) {
     selectedAnswersMulti = new Set();
     
     if (currentQuestions.length === 0) {
-        showToast('Нет вопросов с вариантами ответов в выбранном разделе. Попробуйте другой раздел или режим изучения.');
+        showToast(getEmptyQuestionPoolMessage({ requireVariants: true }));
         return;
     }
     
@@ -1782,7 +2081,7 @@ function nextPracticeQuestion() {
         showToast(`Тренировка завершена. Точность: ${accuracy}%`);
         updateMainStats();
         saveProgress();
-        showScreen('main-menu');
+        navigateToHomeScreen();
         return;
     }
     
@@ -1818,7 +2117,7 @@ function startExamMode(questions) {
     selectedAnswersMulti = new Set();
 
     if (currentQuestions.length === 0) {
-        showToast('Нет вопросов с вариантами ответов в выбранном разделе. Попробуйте другой раздел или режим изучения.');
+        showToast(getEmptyQuestionPoolMessage({ requireVariants: true }));
         return;
     }
 
@@ -2013,7 +2312,7 @@ function nextExamQuestion() {
 
         updateMainStats();
         saveProgress();
-        showScreen('main-menu');
+        navigateToHomeScreen();
         return;
     }
 
@@ -2070,10 +2369,19 @@ function safeWriteLocalStorage(key, value) {
     }
 }
 
+function safeRemoveLocalStorage(key) {
+    try {
+        localStorage.removeItem(key);
+    } catch (_) {
+        // noop
+    }
+}
+
 // РЕЖИМ ИСПРАВЛЕНИЕ ОШИБОК
 function startErrorsMode() {
-    const errorQuestions = questionsData.filter(q => userProgress.wrongAnswers.has(q.uid) && q.practiceSupported);
-    console.log('Старт режима ИСПРАВЛЕНИЕ ОШИБОК с', errorQuestions.length, 'вопросами');
+    const mismatchedQuestions = questionsData.filter(q => userProgress.wrongAnswers.has(q.uid) && q.practiceSupported);
+    const errorQuestions = applyQuestionScope(mismatchedQuestions);
+    console.log('Старт режима ИСПРАВЛЕНИЕ ОШИБОК с', errorQuestions.length, 'вопросами при области', currentQuestionScope);
     
     if (errorQuestions.length === 0) {
         showNoErrorsMessage();
@@ -2323,7 +2631,7 @@ function nextErrorQuestion() {
         showToast('Исправление ошибок завершено!');
         updateMainStats();
         saveProgress();
-        showScreen('main-menu');
+        navigateToHomeScreen();
         return;
     }
     
@@ -2332,11 +2640,13 @@ function nextErrorQuestion() {
 
 // РЕЖИМ ПОВТОРЕНИЕ
 function startReviewMode() {
-    const reviewQuestions = questionsData.filter(q => 
+    const baseQuestions = questionsData.filter(q => 
         userProgress.studiedQuestions.has(q.uid) || 
         userProgress.correctAnswers.has(q.uid) || 
         userProgress.wrongAnswers.has(q.uid)
     );
+    
+    const reviewQuestions = applyQuestionScope(baseQuestions);
     
     console.log('Старт режима ПОВТОРЕНИЕ с', reviewQuestions.length, 'вопросами');
     
@@ -2487,11 +2797,89 @@ function nextReviewQuestion(remembered) {
     
     if (currentQuestionIndex >= currentQuestions.length) {
         showToast('Повторение завершено!');
-        showScreen('main-menu');
+        navigateToHomeScreen();
         return;
     }
     
     displayReviewQuestion();
+}
+
+function getTasksFormulasQuestions() {
+    if (!questionsData.length) {
+        return [];
+    }
+
+    return applyQuestionScope(questionsData, QUESTION_SCOPE_TASKS_FORMULAS);
+}
+
+function updateTasksFormulasStats() {
+    const targetsPresent = Boolean(
+        document.getElementById('tasks-total') ||
+        document.getElementById('tasks-mode-count') ||
+        document.getElementById('tasks-progress')
+    );
+
+    if (!targetsPresent) {
+        return;
+    }
+
+    const tasksQuestions = getTasksFormulasQuestions();
+    const total = tasksQuestions.length;
+
+    const learnedSet = new Set();
+    tasksQuestions.forEach((question) => {
+        const isLearned = userProgress.studiedQuestions.has(question.uid) || userProgress.correctAnswers.has(question.uid);
+        if (isLearned) {
+            learnedSet.add(question.uid);
+        }
+    });
+
+    const studiedCount = learnedSet.size;
+    const correctCount = tasksQuestions.filter((q) => userProgress.correctAnswers.has(q.uid)).length;
+    const progressPercent = total > 0 ? Math.round((studiedCount / total) * 100) : 0;
+
+    const updates = [
+        { id: 'tasks-total', value: total },
+        { id: 'tasks-studied', value: studiedCount },
+        { id: 'tasks-correct', value: correctCount }
+    ];
+
+    updates.forEach(({ id, value }) => {
+        const element = document.getElementById(id);
+        if (element) {
+            element.textContent = value;
+        }
+    });
+
+    const progressEl = document.getElementById('tasks-progress');
+    const progressTextEl = document.getElementById('tasks-progress-percent');
+    if (progressEl) {
+        progressEl.style.width = `${progressPercent}%`;
+    }
+    if (progressTextEl) {
+        progressTextEl.textContent = `${progressPercent}%`;
+    }
+
+    const chipEl = document.getElementById('tasks-mode-count');
+    if (chipEl) {
+        chipEl.textContent = total ? `${total}` : '0';
+        chipEl.classList.toggle('hidden', total === 0);
+    }
+
+    const emptyNote = document.getElementById('tasks-empty-note');
+    if (emptyNote) {
+        emptyNote.classList.toggle('hidden', total > 0);
+    }
+
+    document.querySelectorAll('[data-task-mode]').forEach((button) => {
+        if (!(button instanceof HTMLButtonElement)) {
+            return;
+        }
+        const isDisabled = total === 0;
+        button.disabled = isDisabled;
+        button.setAttribute('aria-disabled', String(isDisabled));
+        button.classList.toggle('tasks-mode-action--disabled', isDisabled);
+    });
 }
 
 // Обновление основной статистики
@@ -2536,6 +2924,7 @@ function updateMainStats() {
     if (progressTextEl) progressTextEl.textContent = progressPercent + '%';
     
     console.log('Статистика обновлена:', { totalQuestions, studiedCount, correctCount, errorCount, progressPercent });
+    updateTasksFormulasStats();
 }
 
 // Сброс прогресса
