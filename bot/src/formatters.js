@@ -18,10 +18,16 @@ function formatAnswer(result) {
 
   if (question.answers.length) {
     lines.push('');
-    lines.push('<b>Правильный ответ:</b>');
-    question.answers.forEach((answer) => {
-      lines.push(`• ${escapeHtml(answer)}`);
-    });
+    if (question.answers.length === 1) {
+      lines.push('<b>Правильный ответ:</b>');
+      lines.push(`• ${escapeHtml(question.answers[0])}`);
+    } else {
+      lines.push('<b>Правильные ответы:</b>');
+      question.answers.forEach((answer, idx) => {
+        lines.push(`${idx + 1}) ${escapeHtml(answer)}`);
+        if (idx < question.answers.length - 1) lines.push('');
+      });
+    }
   } else if (question.answerSummary) {
     lines.push('');
     lines.push('<b>Ответ:</b>');
