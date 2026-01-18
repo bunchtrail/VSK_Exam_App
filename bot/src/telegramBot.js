@@ -2,36 +2,167 @@ const path = require('path');
 const fs = require('fs/promises');
 const crypto = require('crypto');
 const TelegramBot = require('node-telegram-bot-api');
-const { loadQuestions } = require('./dataLoader');
+
 const { buildSearchEngine } = require('./searchEngine');
 const { formatAnswer, formatAlternativeMatches } = require('./formatters');
 const { normalizeWhitespace, escapeHtml } = require('./textUtils');
+const { EXAMS, listExams, getExamById, getDefaultExam } = require('./exams/registry');
 
-const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
+const PROJECT_ROOT = path.resolve(__dirname, '..', '..'); // как было (для картинок)
 const IMAGE_CACHE = new Map();
-const SELECTION_TTL_MS = 5 * 60 * 1000;
+
+// можно оставить 5 минут, но для UX лучше 10
+const SELECTION_TTL_MS = 10 * 60 * 1000;
+
 const SEARCH_RESULTS_LIMIT = 24;
 const ALTERNATIVE_PAGE_SIZE = 6;
 
-async function startBot({ token, polling = true }) {
-  const questions = await loadQuestions();
-  const searchEngine = buildSearchEngine(questions);
+function userKeyOf(chatId, userId) {
+  return `${chatId}:${userId}`;
+}
 
-  console.log(`Loaded ${questions.length} questions into search index.`);
+function sanitizeHtmlMessage(text) {
+  const input = String(text || '');
+  return input.replace(
+    /<(?!\/?(?:b|i|code|pre|u|s)(?:\s|>)|a\s+href=)/g,
+    '&lt;'
+  );
+}
+
+async function startBot({ token, polling = true }) {
+  const defaultExam = getDefaultExam();
+  if (!defaultExam) {
+    throw new Error('В registry нет ни одного экзамена (EXAMS пуст).');
+  }
+
+  // 1) Загружаем все экзамены и строим отдельные индексы
+  const enginesByExamId = new Map(); // examId -> { exam, engine, questionsCount }
+  for (const exam of EXAMS) {
+    const questions = await exam.loadQuestions();
+    const engine = buildSearchEngine(questions);
+    enginesByExamId.set(exam.id, { exam, engine, questionsCount: questions.length });
+    console.log(`Loaded ${questions.length} questions for exam "${exam.id}"`);
+  }
 
   const bot = new TelegramBot(token, { polling });
-  const pendingSelections = new Map();
 
+  // 2) Выбор экзамена пользователем
+  const selectedExamByUser = new Map(); // userKey -> examId
+
+  // 3) “Другие совпадения” — хранение по ключам (устойчиво и модульно)
+  const selections = new Map(); // selectionKey -> Selection
+  const lastKeyByUser = new Map(); // userKey -> selectionKey
+
+  function cleanupSelections(now = Date.now()) {
+    for (const [key, sel] of selections) {
+      if (now - sel.createdAt > SELECTION_TTL_MS) selections.delete(key);
+    }
+    for (const [uKey, selKey] of lastKeyByUser) {
+      if (!selections.has(selKey)) lastKeyByUser.delete(uKey);
+    }
+  }
+
+  function getUserExam(chatId, userId) {
+    const uKey = userKeyOf(chatId, userId);
+    const examId = selectedExamByUser.get(uKey) || defaultExam.id;
+    const entry = enginesByExamId.get(examId);
+    return entry || enginesByExamId.get(defaultExam.id);
+  }
+
+  function buildExamMenu() {
+    const items = listExams().map((e) => `/exam ${e.id}`);
+    const rows = [];
+    for (let i = 0; i < items.length; i += 2) {
+      rows.push(items.slice(i, i + 2));
+    }
+    rows.push(['/exams']);
+
+    return {
+      reply_markup: {
+        keyboard: rows,
+        resize_keyboard: true,
+        one_time_keyboard: false,
+      },
+    };
+  }
+
+  // Команды
   bot.onText(/^\/start/, (msg) => {
     const chatId = msg.chat.id;
     bot.sendMessage(
       chatId,
-      [
-        'Привет! Отправьте фрагмент вопроса — я найду лучший ответ из базы ВВК-2018.',
+      sanitizeHtmlMessage([
+        'Привет! Я бот для поиска ответов по экзаменационным базам.',
         '',
-        '• Можно вводить неполный текст вопроса.',
-        '• Используйте /help для подсказок.',
-      ].join('\n')
+        `Текущий экзамен по умолчанию: <b>${escapeHtml(defaultExam.title)}</b> (${escapeHtml(defaultExam.id)})`,
+        '',
+        'Команды:',
+        '• /exams — список экзаменов',
+        '• /exam <id> — выбрать экзамен',
+        '• /exam — показать текущий',
+        '',
+        'Отправьте фрагмент вопроса — я найду лучший ответ.',
+      ].join('\n')),
+      { parse_mode: 'HTML', ...buildExamMenu() }
+    );
+  });
+
+  bot.onText(/^\/exams$/, (msg) => {
+    const chatId = msg.chat.id;
+    const lines = ['<b>Доступные экзамены:</b>'];
+    for (const e of listExams()) {
+      const count = enginesByExamId.get(e.id)?.questionsCount;
+      const suffix = Number.isFinite(count) ? ` — ${count} вопросов` : '';
+      lines.push(`• <code>${escapeHtml(e.id)}</code> — ${escapeHtml(e.title)}${suffix}`);
+    }
+    lines.push('');
+    lines.push('Выбор: <code>/exam vvk2018</code>');
+    bot.sendMessage(chatId, sanitizeHtmlMessage(lines.join('\n')), {
+      parse_mode: 'HTML',
+      ...buildExamMenu(),
+    });
+  });
+
+  bot.onText(/^\/exam(?:\s+([^\s]+))?$/, (msg, match) => {
+    const chatId = msg.chat.id;
+    const userId = msg.from?.id;
+    if (!userId) return;
+
+    const uKey = userKeyOf(chatId, userId);
+    const arg = match?.[1]?.trim();
+
+    if (!arg) {
+      const currentId = selectedExamByUser.get(uKey) || defaultExam.id;
+      const current = enginesByExamId.get(currentId)?.exam || defaultExam;
+      bot.sendMessage(
+        chatId,
+        sanitizeHtmlMessage(
+          `Текущий экзамен: <b>${escapeHtml(current.title)}</b> (<code>${escapeHtml(current.id)}</code>)`
+        ),
+        { parse_mode: 'HTML' }
+      );
+      return;
+    }
+
+    const exam = getExamById(arg);
+    if (!exam || !enginesByExamId.has(exam.id)) {
+      bot.sendMessage(
+        chatId,
+        sanitizeHtmlMessage(
+          `Неизвестный экзамен: <code>${escapeHtml(arg)}</code>\nПосмотрите список: /exams`
+        ),
+        { parse_mode: 'HTML' }
+      );
+      return;
+    }
+
+    selectedExamByUser.set(uKey, exam.id);
+    bot.sendMessage(
+      chatId,
+      sanitizeHtmlMessage(
+        `Ок. Выбран экзамен: <b>${escapeHtml(exam.title)}</b> (<code>${escapeHtml(exam.id)}</code>)`
+      ),
+      { parse_mode: 'HTML', ...buildExamMenu() }
     );
   });
 
@@ -41,22 +172,24 @@ async function startBot({ token, polling = true }) {
       chatId,
       [
         'Введите часть вопроса или ключевые слова.',
-        'Я сопоставлю запрос с базой и пришлю ответ.',
+        'Я сопоставлю запрос с выбранным экзаменом и пришлю ответ.',
         '',
-        'Примеры:',
-        '• Множественный доступ память',
-        '• супер эвм производительность',
+        'Команды:',
+        '• /exams — список экзаменов',
+        '• /exam <id> — выбрать экзамен',
       ].join('\n')
     );
   });
 
+  // Основной обработчик
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
+    const userId = msg.from?.id;
     const text = typeof msg.text === 'string' ? msg.text : '';
 
-    if (!text || text.startsWith('/')) {
-      return;
-    }
+    if (!userId || !text || text.startsWith('/')) return;
+
+    cleanupSelections();
 
     const cleaned = normalizeWhitespace(text);
     if (!cleaned) {
@@ -64,11 +197,17 @@ async function startBot({ token, polling = true }) {
       return;
     }
 
+    const uKey = userKeyOf(chatId, userId);
+
     try {
+      // 1) Цифровой выбор
       if (/^\d+$/.test(cleaned)) {
-        const selection = pendingSelections.get(chatId);
+        const selKey = lastKeyByUser.get(uKey);
+        const selection = selKey ? selections.get(selKey) : null;
+
         if (!selection || !isSelectionActive(selection)) {
-          pendingSelections.delete(chatId);
+          if (selKey) selections.delete(selKey);
+          lastKeyByUser.delete(uKey);
           await bot.sendMessage(chatId, 'Список вариантов устарел. Отправьте новый запрос.');
           return;
         }
@@ -85,29 +224,37 @@ async function startBot({ token, polling = true }) {
         const match = selection.variants[index];
 
         if (match) {
-          pendingSelections.delete(chatId);
-          await respondWithMatch(bot, chatId, match);
+          selections.delete(selection.key);
+          if (lastKeyByUser.get(uKey) === selection.key) lastKeyByUser.delete(uKey);
+          await respondWithMatch(bot, chatId, match, selection.examTitle);
         } else {
-          await bot.sendMessage(
-            chatId,
-            'Выберите номер из списка или отправьте новый запрос.'
-          );
+          await bot.sendMessage(chatId, 'Выберите номер из списка или отправьте новый запрос.');
         }
         return;
       }
 
-      const results = searchEngine.search(cleaned, SEARCH_RESULTS_LIMIT);
+      // 2) Поиск по выбранному экзамену
+      const { exam, engine } = getUserExam(chatId, userId);
+      const results = engine.search(cleaned, SEARCH_RESULTS_LIMIT);
 
       if (!results.length) {
-        await bot.sendMessage(
-          chatId,
-          'Не нашёл совпадений. Попробуйте уточнить или добавить ключевые слова.'
-        );
+        await bot.sendMessage(chatId, 'Не нашёл совпадений. Попробуйте уточнить запрос.');
         return;
       }
 
       const [best, ...others] = results;
-      const selection = others.length ? createSelection(cleaned, others) : null;
+
+      const selection = others.length
+        ? createSelection({
+            query: cleaned,
+            variants: others,
+            chatId,
+            userId,
+            examId: exam.id,
+            examTitle: exam.title,
+          })
+        : null;
+
       const replyMarkup = selection
         ? {
             inline_keyboard: [
@@ -116,39 +263,49 @@ async function startBot({ token, polling = true }) {
           }
         : undefined;
 
-      const messageId = await respondWithMatch(bot, chatId, best, { replyMarkup });
+      const messageId = await respondWithMatch(bot, chatId, best, exam.title, { replyMarkup });
 
       if (selection) {
         selection.triggerMessageId = Number.isInteger(messageId) ? messageId : null;
-        pendingSelections.set(chatId, selection);
+        selections.set(selection.key, selection);
+        lastKeyByUser.set(uKey, selection.key);
       } else {
-        pendingSelections.delete(chatId);
+        const prevKey = lastKeyByUser.get(uKey);
+        if (prevKey) selections.delete(prevKey);
+        lastKeyByUser.delete(uKey);
       }
     } catch (error) {
       console.error('Failed to process incoming message', error);
-      await bot.sendMessage(
-        chatId,
-        'Не удалось обработать запрос из-за внутренней ошибки. Попробуйте ещё раз.'
-      );
+      await bot.sendMessage(chatId, 'Внутренняя ошибка. Попробуйте ещё раз.');
     }
   });
 
+  // Callback’и для альтернатив
   bot.on('callback_query', async (query) => {
     try {
-      const { data, message } = query;
-      if (!message || !data) {
+      const { data, message, from } = query;
+      if (!message || !data || !from?.id) {
         await bot.answerCallbackQuery({ callback_query_id: query.id });
         return;
       }
 
-      const chatId = message.chat.id;
+      cleanupSelections();
 
-      if (data.startsWith('altshow:')) {
+      const chatId = message.chat.id;
+      const userId = from.id;
+      const uKey = userKeyOf(chatId, userId);
+
+      const parseKeyOffset = (prefix) => {
         const [, key = '', offsetRaw = '0'] = data.split(':');
         const offset = Number.parseInt(offsetRaw, 10);
-        const selection = pendingSelections.get(chatId);
+        return { key, offset };
+      };
 
-        if (!selection || selection.key !== key) {
+      if (data.startsWith('altshow:')) {
+        const { key, offset } = parseKeyOffset('altshow:');
+        const selection = selections.get(key);
+
+        if (!selection || selection.chatId !== chatId || selection.userId !== userId) {
           await bot.answerCallbackQuery({
             callback_query_id: query.id,
             text: 'Этот список вариантов устарел. Отправьте новый запрос.',
@@ -170,19 +327,11 @@ async function startBot({ token, polling = true }) {
         }
 
         if (!isSelectionActive(selection)) {
-          pendingSelections.delete(chatId);
+          selections.delete(key);
+          if (lastKeyByUser.get(uKey) === key) lastKeyByUser.delete(uKey);
           await bot.answerCallbackQuery({
             callback_query_id: query.id,
             text: 'Этот список вариантов устарел. Отправьте новый запрос.',
-            show_alert: true,
-          });
-          return;
-        }
-
-        if (!Number.isInteger(offset) || offset < 0) {
-          await bot.answerCallbackQuery({
-            callback_query_id: query.id,
-            text: 'Невозможно показать варианты. Отправьте новый запрос.',
             show_alert: true,
           });
           return;
@@ -203,7 +352,7 @@ async function startBot({ token, polling = true }) {
         if (!success) {
           await bot.answerCallbackQuery({
             callback_query_id: query.id,
-            text: 'Не удалось показать дополнительные варианты. Отправьте новый запрос.',
+            text: 'Не удалось показать варианты. Отправьте новый запрос.',
             show_alert: true,
           });
           return;
@@ -216,11 +365,12 @@ async function startBot({ token, polling = true }) {
       if (data.startsWith('altmore:')) {
         const [, key = '', offsetRaw = ''] = data.split(':');
         const offset = Number.parseInt(offsetRaw, 10);
-        const selection = pendingSelections.get(chatId);
+        const selection = selections.get(key);
 
         if (
           !selection ||
-          selection.key !== key ||
+          selection.chatId !== chatId ||
+          selection.userId !== userId ||
           (typeof selection.listMessageId === 'number' &&
             selection.listMessageId !== message.message_id)
         ) {
@@ -233,19 +383,11 @@ async function startBot({ token, polling = true }) {
         }
 
         if (!isSelectionActive(selection)) {
-          pendingSelections.delete(chatId);
+          selections.delete(key);
+          if (lastKeyByUser.get(uKey) === key) lastKeyByUser.delete(uKey);
           await bot.answerCallbackQuery({
             callback_query_id: query.id,
             text: 'Этот список вариантов устарел. Отправьте новый запрос.',
-            show_alert: true,
-          });
-          return;
-        }
-
-        if (!Number.isInteger(offset) || offset < 0) {
-          await bot.answerCallbackQuery({
-            callback_query_id: query.id,
-            text: 'Невозможно открыть этот список. Отправьте новый запрос.',
             show_alert: true,
           });
           return;
@@ -262,7 +404,7 @@ async function startBot({ token, polling = true }) {
         if (!success) {
           await bot.answerCallbackQuery({
             callback_query_id: query.id,
-            text: 'Не удалось показать дополнительные варианты. Отправьте новый запрос.',
+            text: 'Не удалось показать варианты. Отправьте новый запрос.',
             show_alert: true,
           });
           return;
@@ -279,20 +421,14 @@ async function startBot({ token, polling = true }) {
 
       const [, key = '', indexRaw = ''] = data.split(':');
       const index = Number.parseInt(indexRaw, 10);
-      const selection = pendingSelections.get(chatId);
-
-      if (!selection || selection.key !== key) {
-        await bot.answerCallbackQuery({
-          callback_query_id: query.id,
-          text: 'Этот список вариантов устарел. Отправьте новый запрос.',
-          show_alert: true,
-        });
-        return;
-      }
+      const selection = selections.get(key);
 
       if (
-        typeof selection.listMessageId === 'number' &&
-        selection.listMessageId !== message.message_id
+        !selection ||
+        selection.chatId !== chatId ||
+        selection.userId !== userId ||
+        (typeof selection.listMessageId === 'number' &&
+          selection.listMessageId !== message.message_id)
       ) {
         await bot.answerCallbackQuery({
           callback_query_id: query.id,
@@ -303,7 +439,8 @@ async function startBot({ token, polling = true }) {
       }
 
       if (!isSelectionActive(selection)) {
-        pendingSelections.delete(chatId);
+        selections.delete(key);
+        if (lastKeyByUser.get(uKey) === key) lastKeyByUser.delete(uKey);
         await bot.answerCallbackQuery({
           callback_query_id: query.id,
           text: 'Этот список вариантов устарел. Отправьте новый запрос.',
@@ -323,9 +460,11 @@ async function startBot({ token, polling = true }) {
         return;
       }
 
-      pendingSelections.delete(chatId);
+      selections.delete(key);
+      if (lastKeyByUser.get(uKey) === key) lastKeyByUser.delete(uKey);
+
       await bot.answerCallbackQuery({ callback_query_id: query.id });
-      await respondWithMatch(bot, chatId, match);
+      await respondWithMatch(bot, chatId, match, selection.examTitle);
     } catch (error) {
       console.error('Failed to process callback query', error);
       await bot.answerCallbackQuery({
@@ -341,25 +480,20 @@ async function startBot({ token, polling = true }) {
 
 async function showAlternativeMatches(bot, chatId, selection, requestedOffset, messageId) {
   const total = selection.variants.length;
-  if (!total) {
-    return false;
-  }
+  if (!total) return false;
 
   const maxOffset = Math.max(0, total - 1);
-  const numericOffset = Number.isFinite(requestedOffset)
-    ? Math.floor(requestedOffset)
-    : 0;
+  const numericOffset = Number.isFinite(requestedOffset) ? Math.floor(requestedOffset) : 0;
   const offset = Math.min(Math.max(0, numericOffset), maxOffset);
   const matches = selection.variants.slice(offset, offset + ALTERNATIVE_PAGE_SIZE);
 
-  if (!matches.length) {
-    return false;
-  }
+  if (!matches.length) return false;
 
   const replyMarkup = {
     inline_keyboard: buildAlternativeKeyboard(matches, selection.key, offset, total),
   };
-  const text = formatAlternativeMatches(matches, offset, total);
+
+  const text = sanitizeHtmlMessage(formatAlternativeMatches(matches, offset, total));
 
   try {
     if (messageId) {
@@ -377,7 +511,6 @@ async function showAlternativeMatches(bot, chatId, selection, requestedOffset, m
       });
       selection.listMessageId = response.message_id;
     }
-
     return true;
   } catch (error) {
     console.error('Failed to deliver alternative matches', error);
@@ -392,9 +525,7 @@ function buildAlternativeKeyboard(matches, key, offset, total) {
   }));
 
   const rows = [];
-  for (let i = 0; i < buttons.length; i += 3) {
-    rows.push(buttons.slice(i, i + 3));
-  }
+  for (let i = 0; i < buttons.length; i += 3) rows.push(buttons.slice(i, i + 3));
 
   const navButtons = [];
   if (offset > 0) {
@@ -403,28 +534,27 @@ function buildAlternativeKeyboard(matches, key, offset, total) {
   }
 
   const nextOffset = offset + matches.length;
-  if (nextOffset < total) {
-    navButtons.push({ text: 'Ещё ▶', callback_data: `altmore:${key}:${nextOffset}` });
-  }
+  if (nextOffset < total) navButtons.push({ text: 'Ещё ▶', callback_data: `altmore:${key}:${nextOffset}` });
 
-  if (navButtons.length) {
-    rows.push(navButtons);
-  }
-
+  if (navButtons.length) rows.push(navButtons);
   return rows;
 }
 
-async function respondWithMatch(bot, chatId, match, options = {}) {
+async function respondWithMatch(bot, chatId, match, examTitle, options = {}) {
   const { replyMarkup } = options;
-  const response = await bot.sendMessage(chatId, formatAnswer(match), {
+
+  const header = examTitle ? `<b>Экзамен:</b> ${escapeHtml(examTitle)}\n\n` : '';
+  const response = await bot.sendMessage(chatId, sanitizeHtmlMessage(header + formatAnswer(match)), {
     parse_mode: 'HTML',
     reply_markup: replyMarkup,
   });
+
   try {
     await sendQuestionImage(bot, chatId, match.question);
   } catch (error) {
     console.error('Failed to send question image', error);
   }
+
   return response?.message_id;
 }
 
@@ -435,16 +565,14 @@ async function sendQuestionImage(bot, chatId, question) {
   const resolvedPath = path.isAbsolute(imagePath)
     ? imagePath
     : path.resolve(PROJECT_ROOT, imagePath);
+
   const cacheKey = resolvedPath;
   const cached = IMAGE_CACHE.get(cacheKey);
-  const caption = buildImageCaption(question);
+  const caption = sanitizeHtmlMessage(buildImageCaption(question));
 
   if (cached === false) return;
   if (typeof cached === 'string' && cached) {
-    await bot.sendPhoto(chatId, cached, {
-      caption,
-      parse_mode: 'HTML',
-    });
+    await bot.sendPhoto(chatId, cached, { caption, parse_mode: 'HTML' });
     return;
   }
 
@@ -458,16 +586,10 @@ async function sendQuestionImage(bot, chatId, question) {
   }
 
   try {
-    const response = await bot.sendPhoto(chatId, resolvedPath, {
-      caption,
-      parse_mode: 'HTML',
-    });
-
+    const response = await bot.sendPhoto(chatId, resolvedPath, { caption, parse_mode: 'HTML' });
     const photoVariants = Array.isArray(response.photo) ? response.photo : [];
     const bestVariant = selectLargestPhoto(photoVariants);
-    if (bestVariant?.file_id) {
-      IMAGE_CACHE.set(cacheKey, bestVariant.file_id);
-    }
+    if (bestVariant?.file_id) IMAGE_CACHE.set(cacheKey, bestVariant.file_id);
   } catch (error) {
     IMAGE_CACHE.set(cacheKey, false);
     console.error(`Failed to upload image ${resolvedPath}`, error);
@@ -509,18 +631,12 @@ function buildImageCaption(question) {
     caption = compose(truncated);
   }
 
-  if (caption && caption.length <= 1024) {
-    return caption;
-  }
-
-  if (idLine) {
-    return idLine.length <= 1024 ? idLine : `${idLine.slice(0, 1019)}…`;
-  }
-
+  if (caption && caption.length <= 1024) return caption;
+  if (idLine) return idLine.length <= 1024 ? idLine : `${idLine.slice(0, 1019)}…`;
   return '';
 }
 
-function createSelection(query, variants) {
+function createSelection({ query, variants, chatId, userId, examId, examTitle }) {
   const queryHash = crypto.createHash('sha1').update(query).digest('hex').slice(0, 8);
   const key = `${queryHash}${crypto.randomBytes(2).toString('hex')}`;
   return {
@@ -530,6 +646,10 @@ function createSelection(query, variants) {
     createdAt: Date.now(),
     listMessageId: null,
     triggerMessageId: null,
+    chatId,
+    userId,
+    examId,
+    examTitle,
   };
 }
 
