@@ -4,84 +4,75 @@ function formatAnswer(result) {
   const { question } = result;
   const lines = [];
 
-  lines.push(`<b>Тема:</b> ${escapeHtml(question.topic)}`);
-  lines.push(`<b>Вопрос:</b> ${escapeHtml(question.prompt)}`);
-
-  if (Array.isArray(question.options) && question.options.length) {
-    const optionLines = question.options
-      .map((opt, idx) => `${idx + 1}. ${escapeHtml(opt.text)}`)
-      .join('\n');
-    lines.push('');
-    lines.push('<b>Варианты:</b>');
-    lines.push(optionLines);
+  // 1. Тема (курсивом сверху)
+  if (question.topic && question.topic !== 'Без темы') {
+    lines.push(`📚 <i>${escapeHtml(question.topic)}</i>`);
   }
 
-  if (question.answers.length) {
+  // 2. Вопрос (жирным с иконкой)
+  lines.push(`❓ <b>${escapeHtml(question.prompt)}</b>`);
+
+  // 3. Варианты ответов (если есть)
+  if (Array.isArray(question.options) && question.options.length) {
     lines.push('');
+    lines.push('<b>Варианты:</b>');
+    question.options.forEach((opt, idx) => {
+      // Используем code для выравнивания номеров
+      lines.push(`<code>${idx + 1}.</code> ${escapeHtml(opt.text)}`);
+    });
+  }
+
+  // 4. Ответ (с галочкой)
+  lines.push('');
+  if (question.answers.length) {
     if (question.answers.length === 1) {
-      lines.push('<b>Правильный ответ:</b>');
-      lines.push(`• ${escapeHtml(question.answers[0])}`);
+      lines.push('✅ <b>Правильный ответ:</b>');
+      lines.push(`${escapeHtml(question.answers[0])}`);
     } else {
-      lines.push('<b>Правильные ответы:</b>');
+      lines.push('✅ <b>Правильные ответы:</b>');
       question.answers.forEach((answer, idx) => {
-        lines.push(`${idx + 1}) ${escapeHtml(answer)}`);
-        if (idx < question.answers.length - 1) lines.push('');
+        lines.push(`• ${escapeHtml(answer)}`);
       });
     }
   } else if (question.answerSummary) {
-    lines.push('');
-    lines.push('<b>Ответ:</b>');
+    lines.push('✅ <b>Ответ:</b>');
     lines.push(escapeHtml(question.answerSummary));
   } else {
-    lines.push('');
-    lines.push('<i>Ответ не найден в данных.</i>');
+    lines.push('🤷‍♂️ <i>Ответ не найден в данных.</i>');
   }
 
+  // 5. Комментарий
   if (question.explanation) {
     lines.push('');
-    lines.push('<b>Комментарий:</b>');
-    lines.push(escapeHtml(question.explanation));
+    lines.push('💡 <b>Комментарий:</b>');
+    lines.push(`<i>${escapeHtml(question.explanation)}</i>`);
   }
 
+  // 6. ID (техническая информация)
   lines.push('');
-  lines.push(`<i>ID:</i> ${escapeHtml(question.uid || '—')}`);
+  lines.push(`<code>ID: ${escapeHtml(question.uid || '—')}</code>`);
 
   return lines.join('\n');
 }
 
 function formatAlternativeMatches(matches, offset, total) {
   const lines = [];
-  lines.push('<b>Другие совпадения:</b>');
+  lines.push(`🔎 <b>Найдено совпадений: ${total}</b>`);
+  lines.push('👇 <i>Нажмите на кнопку с номером:</i>');
+  lines.push('');
 
   matches.forEach((match, index) => {
-    const prompt = match.question.prompt.length > 90
-      ? `${match.question.prompt.slice(0, 87)}…`
-      : match.question.prompt;
+    const rawPrompt = match.question.prompt;
+    // Обрезаем длинные вопросы для компактности списка
+    const prompt =
+      rawPrompt.length > 75 ? `${rawPrompt.slice(0, 72).trim()}...` : rawPrompt;
 
-    const hasImageTag = match.question.hasImage ? ' [есть изображение]' : '';
+    const hasImageTag = match.question.hasImage ? ' 🖼' : '';
     const number = offset + index + 1;
-    lines.push(
-      `${number}. ${escapeHtml(prompt + hasImageTag)} <i>(${escapeHtml(match.question.topic)})</i>`
-    );
+
+    // Жирный номер связывает строку с кнопкой
+    lines.push(`<b>${number}.</b> ${escapeHtml(prompt)}${hasImageTag}`);
   });
-
-  lines.push('');
-  lines.push('Нажмите номер на клавиатуре под сообщением или отправьте цифру.');
-
-  if (matches.length && (total > matches.length || offset > 0)) {
-    const from = offset + 1;
-    const to = offset + matches.length;
-    const base = `Показаны ${from}–${to} из ${total}.`;
-    if (to < total) {
-      const extra = offset > 0 ? ' Используйте «◀ Назад», чтобы вернуться.' : '';
-      lines.push(`${base} Нажмите «Ещё ▶», чтобы увидеть дополнительные варианты.${extra}`);
-    } else if (from > 1) {
-      lines.push(`${base} Используйте «◀ Назад», чтобы вернуться.`);
-    }
-  }
-
-  lines.push('');
-  lines.push('Отправьте уточнение, чтобы сузить ответ.');
 
   return lines.join('\n');
 }
