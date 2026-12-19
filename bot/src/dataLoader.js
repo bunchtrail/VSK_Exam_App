@@ -88,7 +88,7 @@ function extractAnswers(raw, options = []) {
   const answerTokens = new Set();
 
   const addAnswer = (value) => {
-    const normalized = normalizeWhitespace(value);
+    const normalized = normalizeAnswerText(value);
     if (!normalized) {
       return;
     }
@@ -212,6 +212,20 @@ function extractAnswers(raw, options = []) {
     answerSummary,
     answerTokens,
   };
+}
+
+function normalizeAnswerText(value) {
+  const str = String(value || '');
+  if (!str.includes('\n')) {
+    return normalizeWhitespace(str);
+  }
+  return str
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/(\S)[ \t]+/g, '$1 ').trimEnd())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function extractImagePath(raw) {

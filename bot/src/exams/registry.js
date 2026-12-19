@@ -10,7 +10,28 @@ const residualModule5 = {
   loadQuestions: () => loadQuestions('residual-module-5-data.js', '__RESIDUAL_MODULE_5'),
 };
 
-const EXAMS = [vvk2018, zis, cvExam, residualModule5];
+const buildingMaterialsTickets = {
+  id: 'building-materials-tickets',
+  title: 'Строительные материалы (билеты)',
+  loadQuestions: () =>
+    loadQuestions('building-materials-tickets-data.js', '__BUILDING_MATERIALS_TICKETS'),
+};
+
+const buildingMaterialsTests = {
+  id: 'building-materials-tests',
+  title: 'Строительные материалы (тесты)',
+  loadQuestions: () =>
+    loadQuestions('building-materials-tests-data.js', '__BUILDING_MATERIALS_TESTS'),
+};
+
+const EXAMS = [
+  vvk2018,
+  zis,
+  cvExam,
+  residualModule5,
+  buildingMaterialsTickets,
+  buildingMaterialsTests,
+];
 
 function listExams() {
   return EXAMS.map(({ id, title }) => ({ id, title }));
