@@ -11,8 +11,20 @@ const userProgress = {
     correctAnswers: new Set(),
     wrongAnswers: new Set(),
     difficultQuestions: new Set(),
+    guessedQuestions: new Set(),
     sectionProgress: {},
-    wrongAttempts: new Map() // Количество ошибок для каждого вопроса
+    wrongAttempts: new Map(),
+    // Дебиасинг по длине ответа: точность в двух бакетах
+    // longest  — вопросы, где правильный вариант самый длинный (есть подсказка по длине)
+    // notLongest — вопросы, где правильный НЕ самый длинный (подсказки нет)
+    lengthBias: {
+        longestTotal: 0,
+        longestCorrect: 0,
+        notLongestTotal: 0,
+        notLongestCorrect: 0,
+        pickedLongest: 0,
+        pickedTotal: 0
+    }
 };
 
 // Хранилище прогресса в localStorage
@@ -64,8 +76,17 @@ function serializeProgress(progress) {
         correctAnswers: [...progress.correctAnswers],
         wrongAnswers: [...progress.wrongAnswers],
         difficultQuestions: [...progress.difficultQuestions],
+        guessedQuestions: [...progress.guessedQuestions],
         wrongAttempts: [...progress.wrongAttempts.entries()],
-        sectionProgress: progress.sectionProgress || {}
+        sectionProgress: progress.sectionProgress || {},
+        lengthBias: progress.lengthBias || {
+            longestTotal: 0,
+            longestCorrect: 0,
+            notLongestTotal: 0,
+            notLongestCorrect: 0,
+            pickedLongest: 0,
+            pickedTotal: 0
+        }
     });
 }
 
@@ -76,8 +97,18 @@ function deserializeProgress(serialized) {
         userProgress.correctAnswers = new Set(parsed.correctAnswers || []);
         userProgress.wrongAnswers = new Set(parsed.wrongAnswers || []);
         userProgress.difficultQuestions = new Set(parsed.difficultQuestions || []);
+        userProgress.guessedQuestions = new Set(parsed.guessedQuestions || []);
         userProgress.wrongAttempts = new Map(parsed.wrongAttempts || []);
         userProgress.sectionProgress = parsed.sectionProgress || {};
+        const lb = parsed.lengthBias || {};
+        userProgress.lengthBias = {
+            longestTotal: Number(lb.longestTotal || 0),
+            longestCorrect: Number(lb.longestCorrect || 0),
+            notLongestTotal: Number(lb.notLongestTotal || 0),
+            notLongestCorrect: Number(lb.notLongestCorrect || 0),
+            pickedLongest: Number(lb.pickedLongest || 0),
+            pickedTotal: Number(lb.pickedTotal || 0)
+        };
     } catch (_) {
         // noop
     }
@@ -93,6 +124,46 @@ function loadProgress() {
    if (raw) {
        deserializeProgress(raw);
    }
+}
+
+// Записать событие ответа для метрики дебиасинга по длине.
+// question — трансформированный вопрос; isCorrect — правильность ответа;
+// selected — массив исходных индексов выбранных пользователем вариантов.
+function recordLengthBiasEvent(question, isCorrect, selected) {
+    if (!question || !question.lengthCue) return;
+    const lb = userProgress.lengthBias;
+    if (!lb) return;
+
+    if (question.lengthCue.correctIsLongest) {
+        lb.longestTotal++;
+        if (isCorrect) lb.longestCorrect++;
+    } else {
+        lb.notLongestTotal++;
+        if (isCorrect) lb.notLongestCorrect++;
+    }
+
+    // Попал ли пользователь в самый длинный вариант своим выбором
+    const longestLen = question.lengthCue.longestLen || 0;
+    if (longestLen > 0 && Array.isArray(selected) && selected.length) {
+        const lens = Array.isArray(question.options) ? question.options : [];
+        const pickedLongest = selected.some(idx => {
+            const text = String(lens[idx - 1] ?? '');
+            return text.length === longestLen;
+        });
+        lb.pickedTotal++;
+        if (pickedLongest) lb.pickedLongest++;
+    }
+}
+
+function resetLengthBiasStats() {
+    userProgress.lengthBias = {
+        longestTotal: 0,
+        longestCorrect: 0,
+        notLongestTotal: 0,
+        notLongestCorrect: 0,
+        pickedLongest: 0,
+        pickedTotal: 0
+    };
 }
 
 function saveAppSettings() {
@@ -182,17 +253,28 @@ let shortcutHelpVisible = false;
 const ANTI_REPEAT_MAX_ATTEMPTS = 5; // Максимум попыток избежать точного повтора предыдущей перестановки для вопроса
 const lastPermutationByUid = new Map(); // uid вопроса -> последняя перестановка (массив исходных индексов)
 
-// Источники данных
-const DATA_SOURCE_LOCAL_PATH = '../data/vvk-2018.json';
-const DATA_SOURCE_REMOTE_URL = null;
+// Источники данных и реестр экзаменов
+const EXAM_REGISTRY = [
+    { id: 'vvk-2018', label: 'ВСС-2018 (вступительный)', embeddedKey: '__VVK_VVK2018', fetchPath: '../data/vvk-2018.json' },
+    { id: 'cv-exam', label: 'Компьютерное зрение', embeddedKey: '__CV_EXAM', fetchPath: '../data/cv-exam.json' },
+    { id: 'cv-exam-anti-bias', label: 'КЗ — анти-подсказка по длине', embeddedKey: '__CV_EXAM_ANTI_BIAS', fetchPath: '../data/cv-exam-anti-bias.json' },
+    { id: 'residual-module-5', label: 'остаточные знания 5 модуль', embeddedKey: '__RESIDUAL_MODULE_5', fetchPath: '../data/residual-module-5.json' },
+    { id: 'building-materials-tickets', label: 'Строительные материалы (билеты)', embeddedKey: '__BUILDING_MATERIALS_TICKETS', fetchPath: '../data/building-materials-tickets.json' },
+    { id: 'building-materials-tests', label: 'Строительные материалы (тесты)', embeddedKey: '__BUILDING_MATERIALS_TESTS', fetchPath: '../data/building-materials-tests.json' }
+];
+const DEFAULT_EXAM_ID = 'vvk-2018';
+const LOCAL_STORAGE_EXAM_KEY = 'app-exam-id';
+let currentExamId = DEFAULT_EXAM_ID;
 const SHORTCUT_HELP_PANEL_ID = 'shortcut-help-panel';
 const SHORTCUT_HELP_TOGGLE_ID = 'shortcut-help-toggle';
 const SHORTCUT_HELP_CLOSE_ID = 'shortcut-help-close';
 
 // Идентификаторы элементов интерфейса
+const ELEMENT_ID_EXAM_SELECT_SIDEBAR = 'exam-select-sidebar';
 const ELEMENT_ID_SECTION_SELECT_SIDEBAR = 'section-select-sidebar';
 const ELEMENT_ID_THEME_TOGGLE = 'theme-toggle';
 const ELEMENT_ID_PRACTICE_SEQUENTIAL_TOGGLE = 'practice-sequential-toggle';
+const ELEMENT_ID_PRACTICE_HIDE_LENGTH_TOGGLE = 'practice-hide-length-toggle';
 const ELEMENT_ID_STUDY_SHOW_OPTIONS_TOGGLE = 'study-show-options-toggle';
 const ELEMENT_ID_RESET_PROGRESS = 'reset-progress';
 const ELEMENT_ID_SIDEBAR_TOGGLE = 'sidebar-toggle';
@@ -210,7 +292,8 @@ const THEME_DARK = 'dark';
 // Пользовательские настройки приложения
 const defaultAppSettings = {
     practiceSequentialOrder: false,
-    studyShowAllOptions: true
+    studyShowAllOptions: true,
+    practiceHideLengthCue: false
 };
 
 const appSettings = {
@@ -220,6 +303,7 @@ const appSettings = {
 let currentQuestionScope = QUESTION_SCOPE_DEFAULT;
 let lastUsedQuestionScope = QUESTION_SCOPE_DEFAULT;
 let shouldRestoreTasksScopeOnLoad = false;
+let antiBiasPreviousExamId = null; // ID экзамена до переключения на anti-bias
 
 // Fallback данные для демонстрации
 const fallbackData = {
@@ -286,8 +370,6 @@ const fallbackData = {
     ]
 };
 
-const EMBEDDED_DATA = typeof window !== 'undefined' ? window.__VVK_VVK2018 || null : null;
-
 // Инициализация приложения
 function resolveImagePath(relativePath) {
     if (!relativePath) return null;
@@ -311,7 +393,7 @@ function resolveImagePath(relativePath) {
     return `../${cleaned}`;
 }
 
-function determineQuestionMeta(kind) {
+function determineQuestionMeta(kind, typeRaw = '') {
     switch (kind) {
         case 'multi_choice':
             return {
@@ -324,6 +406,12 @@ function determineQuestionMeta(kind) {
                 instructions: 'Выберите наиболее подходящий вариант ответа'
             };
         case 'text':
+            if (String(typeRaw || '').trim() === 'Экзаменационный билет') {
+                return {
+                    tag: 'Экзаменационный билет',
+                    instructions: 'Изучите конспект и проверьте себя в режиме «Повторение»'
+                };
+            }
             return {
                 tag: 'Ответ-строка',
                 instructions: 'Введите ответ в текстовом поле'
@@ -350,9 +438,56 @@ function transformDataset(data) {
     return data.questions.map(transformQuestion);
 }
 
+function medianNumber(values) {
+    if (!values.length) return 0;
+    const sorted = [...values].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+// Метаданные подсказки по длине: правильно ли, что правильный(е) вариант(ы) — самые длинные,
+// и насколько вопрос уязвим к угадыванию по длине (правильный заметно длиннее дистракторов).
+function computeLengthCue(question) {
+    const options = Array.isArray(question.options) ? question.options : [];
+    const correct = Array.isArray(question.correct_answers) ? question.correct_answers : [];
+    const result = { correctIsLongest: false, lengthVulnerable: false, longestLen: 0 };
+
+    if (!options.length || !correct.length) return result;
+
+    const lens = options.map(opt => String(opt ?? '').length);
+    const maxLen = Math.max(...lens);
+    result.longestLen = maxLen;
+
+    const correctLens = correct.map(idx => lens[idx - 1]).filter(Number.isFinite);
+    if (!correctLens.length) return result;
+
+    const correctHasLongest = correctLens.some(len => len === maxLen);
+    result.correctIsLongest = correctHasLongest;
+
+    const correctSet = new Set(correct.map(Number));
+    const distractorLens = lens.filter((_, idx) => !correctSet.has(idx + 1));
+    const distractorMed = distractorLens.length ? medianNumber(distractorLens) : 0;
+
+    if (correctHasLongest && distractorMed > 0) {
+        const correctMean = correctLens.reduce((s, x) => s + x, 0) / correctLens.length;
+        const longestCount = lens.filter(l => l === maxLen).length;
+        const ratio = correctMean / distractorMed;
+        // Уникальный самый длинный правильный с заметным отрывом — сильная подсказка по длине
+        if (longestCount === 1 && ratio >= 1.5) {
+            result.lengthVulnerable = true;
+        } else if (ratio >= 1.8) {
+            result.lengthVulnerable = true;
+        }
+    }
+
+    return result;
+}
+
 function transformQuestion(raw) {
     const kind = raw?.interaction?.kind || 'unknown';
-    const baseMeta = determineQuestionMeta(kind);
+    const typeRaw = String(raw?.type_raw || '');
+    const isTicket = kind === 'text' && typeRaw.trim() === 'Экзаменационный билет';
+    const baseMeta = determineQuestionMeta(kind, typeRaw);
 
     const question = {
         uid: raw.uid,
@@ -360,7 +495,8 @@ function transformQuestion(raw) {
         topic: raw.topic || 'Без темы',
         section: raw.topic || 'Без темы',
         prompt: (raw.prompt || '').trim(),
-        typeRaw: raw.type_raw || '',
+        typeRaw,
+        isTicket,
         kind,
         type: 'unknown',
         weight: Number(raw.weight || 0),
@@ -376,7 +512,8 @@ function transformQuestion(raw) {
         explanation: '',
         tag: baseMeta.tag,
         instructions: baseMeta.instructions,
-        practiceSupported: false
+        practiceSupported: false,
+        lengthCue: { correctIsLongest: false, lengthVulnerable: false, longestLen: 0 }
     };
 
     switch (kind) {
@@ -475,6 +612,7 @@ function transformQuestion(raw) {
         (question.type === 'multi_choice' && question.options.length > 0 && question.correct_answers.length > 0);
 
     question.explanation = buildExplanationForQuestion(question);
+    question.lengthCue = computeLengthCue(question);
 
     return question;
 }
@@ -579,6 +717,9 @@ function buildExplanationForQuestion(question) {
             if (!accepted.length) {
                 return 'Ответ вводится вручную.';
             }
+            if (question.isTicket) {
+                return accepted.join('\n\n');
+            }
             const lines = accepted.map(answer => `• ${answer}`);
             return `Допустимые формулировки ответа:\n${lines.join('\n')}`;
         }
@@ -654,13 +795,15 @@ function legacySectionsToQuestions(sections) {
                 sequence: [],
                 correctOrder: [],
                 pairs: [],
-                practiceSupported: options.length > 0 && correct.length > 0
+                practiceSupported: options.length > 0 && correct.length > 0,
+                lengthCue: { correctIsLongest: false, lengthVulnerable: false, longestLen: 0 }
             };
 
             const meta = determineQuestionMeta('weighted_choice');
             question.tag = meta.tag;
             question.instructions = meta.instructions;
             question.explanation = buildExplanationForQuestion(question);
+            question.lengthCue = computeLengthCue(question);
 
             transformed.push(question);
         });
@@ -708,7 +851,7 @@ function renderQuestionMeta(element, question) {
         parts.push(`<span class="question-instructions">${escapeHTML(question.instructions)}</span>`);
     }
     if (question?.image) {
-        parts.push(`<div class="question-figure"><img src="${escapeHTML(question.image)}" alt="Иллюстрация к вопросу ${escapeHTML(question.id)}"></div>`);
+        parts.push(`<div class="question-figure"><img src="${escapeHTML(question.image)}" alt="Иллюстрация к вопросу ${escapeHTML(question.id)}" loading="lazy" decoding="async"></div>`);
     }
     element.innerHTML = parts.join('') || '';
 }
@@ -761,70 +904,201 @@ document.addEventListener('DOMContentLoaded', function() {
     loadProgress();
     loadAppSettings();
     initializeQuestionScopePreference();
-    loadQuestionsData();
+    const urlExamId = getExamIdFromUrl();
+    const savedExamId = safeReadLocalStorage(LOCAL_STORAGE_EXAM_KEY);
+    currentExamId = getExamConfig(urlExamId || savedExamId).id;
+    if (urlExamId) {
+        persistExamId(currentExamId);
+    }
+    loadQuestionsData(currentExamId);
     initializeApp();
     updateMainStats();
 });
 
-// Загрузка данных вопросов (локально → удалённо → встроенный fallback)
-async function loadQuestionsData() {
-    console.log('Загрузка данных вопросов...');
+// Реестр и переключение экзаменов
+function getExamConfig(examId) {
+    return EXAM_REGISTRY.find((exam) => exam.id === examId) || EXAM_REGISTRY[0];
+}
 
-    // 0) Предпочитаем встроенные данные, если они присутствуют (например, при открытии файла напрямую)
-    if (EMBEDDED_DATA) {
-        console.log('Использование встроенного набора данных vvk-2018');
-        questionsData = transformDataset(EMBEDDED_DATA);
-        const sections = buildSectionsFromQuestions(questionsData);
-        populateSectionSelector(sections);
-        migrateProgressIdsToUids();
-        updateMainStats();
-        afterQuestionsReady();
-        return;
+function getEmbeddedExamData(exam) {
+    if (typeof window === 'undefined' || !exam || !exam.embeddedKey) {
+        return null;
     }
+    return window[exam.embeddedKey] || null;
+}
 
-    // 1) Пытаемся загрузить локальный файл
+function getExamIdFromUrl() {
     try {
-        const localData = await fetchJson(DATA_SOURCE_LOCAL_PATH);
-        questionsData = transformDataset(localData);
-        const sections = buildSectionsFromQuestions(questionsData);
-        populateSectionSelector(sections);
-        migrateProgressIdsToUids();
-        updateMainStats();
-        afterQuestionsReady();
-        console.log('Данные загружены из локального файла:', questionsData.length, 'вопросов');
+        const params = new URLSearchParams(window.location.search);
+        const raw = params.get('exam');
+        if (!raw) {
+            return null;
+        }
+        return EXAM_REGISTRY.some((exam) => exam.id === raw) ? raw : null;
+    } catch (_) {
+        return null;
+    }
+}
 
+function syncExamUrlParam(examId) {
+    try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has('exam')) {
+            url.searchParams.set('exam', examId);
+            window.history.replaceState(null, '', url.toString());
+        }
+    } catch (_) {
+        // noop
+    }
+}
+
+function persistExamId(id) {
+    safeWriteLocalStorage(LOCAL_STORAGE_EXAM_KEY, id);
+}
+
+function populateExamSelector() {
+    const select = document.getElementById(ELEMENT_ID_EXAM_SELECT_SIDEBAR);
+    if (!select) {
         return;
-    } catch (error) {
-        console.warn('Не удалось загрузить локальные данные:', error);
+    }
+    select.innerHTML = '';
+    EXAM_REGISTRY.forEach((exam) => {
+        const option = document.createElement('option');
+        option.value = exam.id;
+        option.textContent = exam.label;
+        select.appendChild(option);
+    });
+    syncExamSelectorValue();
+}
+
+function syncExamSelectorValue() {
+    const select = document.getElementById(ELEMENT_ID_EXAM_SELECT_SIDEBAR);
+    if (select) {
+        select.value = currentExamId;
+    }
+}
+
+function initializeExamSwitcher() {
+    const select = document.getElementById(ELEMENT_ID_EXAM_SELECT_SIDEBAR);
+    if (!select) {
+        return;
+    }
+    select.addEventListener('change', (e) => {
+        const id = e.target.value;
+        console.log('Переключение экзамена:', id);
+        switchExam(id);
+    });
+}
+
+function switchExam(examId) {
+    const target = getExamConfig(examId);
+    if (!target) {
+        return;
     }
 
-    // 2) Пытаемся загрузить удалённый файл (если задан)
-    if (DATA_SOURCE_REMOTE_URL) {
-        try {
-            const remoteData = await fetchJson(DATA_SOURCE_REMOTE_URL);
-            questionsData = transformDataset(remoteData);
-            const sections = buildSectionsFromQuestions(questionsData);
-            populateSectionSelector(sections);
-            migrateProgressIdsToUids();
-            updateMainStats();
-            afterQuestionsReady();
-            console.log('Данные загружены из удалённого источника:', questionsData.length, 'вопросов');
+    if (target.id === currentExamId && questionsData.length) {
+        syncExamSelectorValue();
+        return;
+    }
 
+    currentExamId = target.id;
+    persistExamId(target.id);
+    syncExamUrlParam(target.id);
+
+    currentSection = '';
+    currentMode = '';
+    currentQuestionScope = QUESTION_SCOPE_DEFAULT;
+    lastUsedQuestionScope = QUESTION_SCOPE_DEFAULT;
+    shouldRestoreTasksScopeOnLoad = false;
+
+    const sectionSelect = document.getElementById(ELEMENT_ID_SECTION_SELECT_SIDEBAR);
+    if (sectionSelect) {
+        sectionSelect.value = '';
+    }
+
+    syncExamSelectorValue();
+    showScreen('main-menu');
+    loadQuestionsData(target.id);
+}
+
+// Загрузка данных вопросов (встроенные → локальный файл → fallback)
+async function loadQuestionsData(examId) {
+    const exam = getExamConfig(examId);
+    currentExamId = exam.id;
+    console.log('Загрузка данных вопросов для экзамена:', exam.id);
+
+    setDatasetErrorState(false);
+
+    const embedded = getEmbeddedExamData(exam);
+    if (embedded) {
+        console.log(`Использование встроенного набора данных (${exam.id})`);
+        questionsData = transformDataset(embedded);
+        setDatasetLoadingState(false);
+        afterDatasetLoaded();
+        return;
+    }
+
+    // Встроенных данных нет — дальше асинхронная загрузка, показываем индикатор
+    setDatasetLoadingState(true);
+
+    if (exam.fetchPath) {
+        try {
+            const localData = await fetchJson(exam.fetchPath);
+            questionsData = transformDataset(localData);
+            setDatasetLoadingState(false);
+            afterDatasetLoaded();
+            console.log('Данные загружены из локального файла:', exam.fetchPath, questionsData.length, 'вопросов');
             return;
         } catch (error) {
-            console.warn('Не удалось загрузить удалённые данные:', error);
+            console.warn('Не удалось загрузить локальные данные:', error);
         }
     }
 
-    // 3) Встроенный fallback
-    console.log('Использование встроенных fallback данных');
-    questionsData = legacySectionsToQuestions(fallbackData.sections || []);
+    // Встроенный fallback только для базового экзамена
+    if (exam.id === 'vvk-2018') {
+        console.log('Использование встроенных fallback данных');
+        questionsData = legacySectionsToQuestions(fallbackData.sections || []);
+        setDatasetLoadingState(false);
+        afterDatasetLoaded();
+        console.log('Fallback данные загружены:', questionsData.length, 'вопросов');
+        return;
+    }
+
+    console.warn('Источник данных экзамена недоступен:', exam.id);
+    questionsData = [];
+    setDatasetLoadingState(false);
+    setDatasetErrorState(true, 'Не удалось загрузить вопросы. Проверьте подключение или источник данных.');
+    afterDatasetLoaded();
+}
+
+function setDatasetLoadingState(isLoading) {
+    const loadingEl = document.getElementById('main-loading');
+    const statsSection = document.querySelector('#main-menu .stats-section');
+    if (loadingEl) {
+        loadingEl.classList.toggle('hidden', !isLoading);
+    }
+    if (statsSection) {
+        statsSection.setAttribute('aria-busy', String(isLoading));
+    }
+}
+
+function setDatasetErrorState(hasError, message) {
+    const errorEl = document.getElementById('main-load-error');
+    const errorText = document.getElementById('main-load-error-text');
+    if (errorEl) {
+        errorEl.classList.toggle('hidden', !hasError);
+    }
+    if (errorText) {
+        errorText.textContent = message || 'Не удалось загрузить вопросы.';
+    }
+}
+
+function afterDatasetLoaded() {
     const sections = buildSectionsFromQuestions(questionsData);
     populateSectionSelector(sections);
     migrateProgressIdsToUids();
     updateMainStats();
     afterQuestionsReady();
-    console.log('Fallback данные загружены:', questionsData.length, 'вопросов');
 }
 
 function afterQuestionsReady() {
@@ -871,6 +1145,9 @@ function populateSectionSelector(sections) {
 
     // Синхронизация с кастомным выпадающим списком
     if (enhanced) {
+        // Progressive enhancement: прячем native <select>, показываем кастомный UI
+        selector.classList.add('hidden');
+        enhanced.classList.remove('hidden');
         buildEnhancedSelectFromNative(selector, enhanced);
     }
 }
@@ -913,6 +1190,13 @@ function buildEnhancedSelectFromNative(nativeSelect, enhancedRoot) {
 
         listEl.appendChild(item);
     });
+
+    // Поведение открытия/закрытия и синхронизация — подключаем один раз,
+    // чтобы при повторной перестройке (переключение экзамена) не плодить дубликаты слушателей
+    if (enhancedRoot.dataset.enhancedWired === 'true') {
+        return;
+    }
+    enhancedRoot.dataset.enhancedWired = 'true';
 
     // Тоггл открытия/закрытия
     const toggleOpen = () => {
@@ -965,6 +1249,17 @@ function initializeSettingsControls() {
         });
     }
 
+    const practiceHideLengthToggle = document.getElementById(ELEMENT_ID_PRACTICE_HIDE_LENGTH_TOGGLE);
+    if (practiceHideLengthToggle) {
+        practiceHideLengthToggle.checked = Boolean(appSettings.practiceHideLengthCue);
+        practiceHideLengthToggle.addEventListener('change', (event) => {
+            appSettings.practiceHideLengthCue = Boolean(event.target.checked);
+            saveAppSettings();
+            // Переприменяем скрытие длины к текущему активному контейнеру без перерисовки
+            applyLengthCueHidingToActiveScreen();
+        });
+    }
+
     const studyShowOptionsToggle = document.getElementById(ELEMENT_ID_STUDY_SHOW_OPTIONS_TOGGLE);
     if (studyShowOptionsToggle) {
         studyShowOptionsToggle.checked = Boolean(appSettings.studyShowAllOptions);
@@ -981,6 +1276,8 @@ function initializeSettingsControls() {
 // Инициализация обработчиков событий
 function initializeApp() {
     console.log('Инициализация обработчиков событий...');
+    populateExamSelector();
+    initializeExamSwitcher();
     initializeSettingsControls();
     
     // Обработчики для режимов
@@ -1077,6 +1374,14 @@ function initializeApp() {
         });
     }
 
+    const practiceGuessed = document.getElementById('practice-guessed');
+    if (practiceGuessed) {
+        practiceGuessed.addEventListener('click', (e) => {
+            e.preventDefault();
+            markAsGuessed();
+        });
+    }
+
     // Контролы режима ИСПРАВЛЕНИЕ ОШИБОК
     const errorsSubmit = document.getElementById('errors-submit');
     if (errorsSubmit) {
@@ -1091,6 +1396,14 @@ function initializeApp() {
         errorsNext.addEventListener('click', (e) => {
             e.preventDefault();
             nextErrorQuestion();
+        });
+    }
+
+    const errorsGuessed = document.getElementById('errors-guessed');
+    if (errorsGuessed) {
+        errorsGuessed.addEventListener('click', (e) => {
+            e.preventDefault();
+            markAsGuessed();
         });
     }
 
@@ -1126,6 +1439,13 @@ function initializeApp() {
             nextExamQuestion();
         });
     }
+    const examGuessed = document.getElementById('exam-guessed');
+    if (examGuessed) {
+        examGuessed.addEventListener('click', (e) => {
+            e.preventDefault();
+            markAsGuessed();
+        });
+    }
 
     // Сброс прогресса
     const resetBtn = document.getElementById(ELEMENT_ID_RESET_PROGRESS);
@@ -1133,6 +1453,16 @@ function initializeApp() {
         resetBtn.addEventListener('click', (e) => {
             e.preventDefault();
             resetProgress();
+        });
+    }
+
+    // Повтор загрузки данных после ошибки
+    const retryLoadBtn = document.getElementById('retry-load');
+    if (retryLoadBtn) {
+        retryLoadBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            console.log('Повторная загрузка данных экзамена:', currentExamId);
+            loadQuestionsData(currentExamId);
         });
     }
 
@@ -1146,7 +1476,10 @@ function initializeApp() {
             }
 
             const isCollapsed = layoutRoot.classList.toggle('app-layout--sidebar-collapsed');
-            safeWriteLocalStorage(LOCAL_STORAGE_SIDEBAR_COLLAPSED_KEY, String(isCollapsed));
+            // На мобильных не сохраняем состояние, чтобы не влиять на десктоп
+            if (!window.matchMedia('(max-width: 768px)').matches) {
+                safeWriteLocalStorage(LOCAL_STORAGE_SIDEBAR_COLLAPSED_KEY, String(isCollapsed));
+            }
 
             updateSidebarToggleButtonState(sidebarToggleButton, isCollapsed);
 
@@ -1199,12 +1532,28 @@ function initializeApp() {
         });
     }
 
+    // Визуальная подсветка .option-item при клавиатурном фокусе на вложенном input
+    document.addEventListener('focusin', (event) => {
+        const item = event.target.closest && event.target.closest('.option-item');
+        if (item) {
+            item.classList.add('is-focused');
+        }
+    });
+    document.addEventListener('focusout', (event) => {
+        const item = event.target.closest && event.target.closest('.option-item');
+        if (item) {
+            item.classList.remove('is-focused');
+        }
+    });
+
     console.log('Инициализация завершена');
 }
 
 function initializeSidebarVisibility() {
     const collapsedFromStorage = safeReadLocalStorage(LOCAL_STORAGE_SIDEBAR_COLLAPSED_KEY);
-    const isCollapsed = collapsedFromStorage === 'true';
+    const isMobile = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+    // На мобильных по умолчанию сворачиваем сайдбар (off-canvas overlay)
+    const isCollapsed = isMobile ? true : collapsedFromStorage === 'true';
     const layoutRoot = document.querySelector('.app-layout');
     const sidebarToggleButton = document.getElementById(ELEMENT_ID_SIDEBAR_TOGGLE);
 
@@ -1277,16 +1626,28 @@ function updateScopeBadgeForActiveScreen() {
 }
 
 // Фокусировка заголовка активного экрана для лучшей доступности
+let lastFocusedHeading = null;
 function focusScreenHeading(screenId) {
-    const heading = document.querySelector(`#${screenId} .screen-header h2`);
+    // Снимаем tabindex с заголовка предыдущего экрана (убираем DOM-мусор)
+    if (lastFocusedHeading && document.body.contains(lastFocusedHeading)) {
+        lastFocusedHeading.removeAttribute('tabindex');
+    }
+
+    // В главном меню заголовок — .app-header h1, на остальных экранах — .screen-header h2
+    const heading = document.querySelector(
+        `#${screenId} .screen-header h2, #${screenId} .app-header h1`
+    );
     if (heading) {
         heading.setAttribute('tabindex', '-1');
         heading.focus();
+        lastFocusedHeading = heading;
+    } else {
+        lastFocusedHeading = null;
     }
 }
 
 // Тосты для уведомлений
-function showToast(message, { actions = [], timeout = 2500 } = {}) {
+function showToast(message, { actions = [], timeout = 2500, dismissible = false } = {}) {
     const root = document.getElementById('toast-root');
     if (!root) {
         console.warn('Toast root not found');
@@ -1296,8 +1657,60 @@ function showToast(message, { actions = [], timeout = 2500 } = {}) {
 
     const toastElement = document.createElement('div');
     toastElement.className = 'toast';
+    if (dismissible) {
+        toastElement.classList.add('toast--dismissible');
+    }
     toastElement.innerHTML = `<div>${message}</div>${actions.length ? `<div class="toast__actions"></div>` : ''}`;
     root.appendChild(toastElement);
+
+    let escHandler = null;
+    let outsideHandler = null;
+    const cleanup = () => {
+        if (escHandler) {
+            document.removeEventListener('keydown', escHandler);
+            escHandler = null;
+        }
+        if (outsideHandler) {
+            document.removeEventListener('click', outsideHandler, true);
+            outsideHandler = null;
+        }
+    };
+
+    const closeToast = () => {
+        if (root.contains(toastElement)) {
+            root.removeChild(toastElement);
+        }
+        cleanup();
+    };
+
+    if (dismissible) {
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'toast__close';
+        closeBtn.type = 'button';
+        closeBtn.setAttribute('aria-label', 'Закрыть');
+        closeBtn.textContent = '×';
+        closeBtn.addEventListener('click', (event) => {
+            event.stopPropagation();
+            closeToast();
+        });
+        toastElement.appendChild(closeBtn);
+
+        escHandler = (event) => {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeToast();
+            }
+        };
+        document.addEventListener('keydown', escHandler);
+
+        outsideHandler = (event) => {
+            if (!toastElement.contains(event.target)) {
+                closeToast();
+            }
+        };
+        // Откладываем регистрацию, чтобы клик, открывший тост, не закрыл его сразу
+        setTimeout(() => document.addEventListener('click', outsideHandler, true), 0);
+    }
 
     const actionsContainer = toastElement.querySelector('.toast__actions');
     if (actionsContainer && actions.length) {
@@ -1311,9 +1724,7 @@ function showToast(message, { actions = [], timeout = 2500 } = {}) {
                         onClick();
                     }
                 } finally {
-                    if (root.contains(toastElement)) {
-                        root.removeChild(toastElement);
-                    }
+                    closeToast();
                 }
             });
             actionsContainer.appendChild(button);
@@ -1325,6 +1736,7 @@ function showToast(message, { actions = [], timeout = 2500 } = {}) {
             if (root.contains(toastElement)) {
                 root.removeChild(toastElement);
             }
+            cleanup();
         }, timeout);
     }
 }
@@ -1335,6 +1747,12 @@ document.addEventListener('keydown', (event) => {
     const activeElement = document.activeElement;
     const tagName = activeElement && activeElement.tagName ? activeElement.tagName.toUpperCase() : '';
     const isTypingContext = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tagName);
+
+    // В полях ввода шорткаты (?/Esc/цифры/буквы) не перехватываем —
+    // Esc должен blur'ить поле, а ? печататься как обычный символ
+    if (isTypingContext) {
+        return;
+    }
 
     if (event.key === '?' || (event.key === '/' && event.shiftKey)) {
         event.preventDefault();
@@ -1360,10 +1778,6 @@ document.addEventListener('keydown', (event) => {
         return;
     }
 
-    if (isTypingContext) {
-        return;
-    }
-
     if (currentMode === 'study' && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
         const studyScreen = document.getElementById('study-screen');
         if (studyScreen && studyScreen.classList.contains('active')) {
@@ -1384,6 +1798,15 @@ document.addEventListener('keydown', (event) => {
         if (item) {
             event.preventDefault();
             item.click();
+            return;
+        }
+    }
+
+    if (event.key === ' ') {
+        const revealBtn = document.querySelector('.screen.active .ticket-reveal-btn:not(.hidden)');
+        if (revealBtn) {
+            event.preventDefault();
+            revealBtn.click();
             return;
         }
     }
@@ -1434,6 +1857,15 @@ document.addEventListener('keydown', (event) => {
         if (markDifficult) {
             event.preventDefault();
             markDifficult.click();
+        }
+        return;
+    }
+
+    if (lowerKey === 'g') {
+        const guessedBtn = document.querySelector('.screen.active [id$="-guessed"]:not(.hidden)');
+        if (guessedBtn) {
+            event.preventDefault();
+            guessedBtn.click();
         }
         return;
     }
@@ -1528,6 +1960,9 @@ function startMode(mode, { scopeOverride = null } = {}) {
         case 'exam':
             startExamMode(filteredQuestions);
             break;
+        case 'anti-bias':
+            startAntiBiasMode();
+            break;
         default:
             console.error('Неизвестный режим:', mode);
     }
@@ -1563,7 +1998,17 @@ function navigateToHomeScreen() {
         return;
     }
 
+    // Возврат из anti-bias режима: восстанавливаем исходный экзамен
+    if (antiBiasPreviousExamId) {
+        const prevId = antiBiasPreviousExamId;
+        antiBiasPreviousExamId = null;
+        if (currentExamId === 'cv-exam-anti-bias' && prevId !== 'cv-exam-anti-bias') {
+            switchExam(prevId);
+        }
+    }
+
     showScreen('main-menu');
+    updateMainStats();
 }
 
 function handleMainMenuShortcut() {
@@ -1593,6 +2038,9 @@ function getEmptyQuestionPoolMessage({ requireVariants = false } = {}) {
     }
 
     if (requireVariants) {
+        if (questionsData.length > 0 && questionsData.every(q => q.isTicket)) {
+            return 'В наборе билетов нет вариантов ответа. Используйте «Учёбу» и «Повторение» или переключитесь на набор «Строительные материалы (тесты)».';
+        }
         return currentSection
             ? 'В выбранном разделе нет вопросов с вариантами ответов. Попробуйте другой раздел или режим.'
             : 'Нет вопросов с вариантами ответов для этого режима.';
@@ -1638,6 +2086,10 @@ function displayStudyQuestion() {
     updateStudyNavigationControls();
     
     // Показать объяснение
+    const studyExplanationBox = document.querySelector('#study-screen .explanation-container');
+    if (studyExplanationBox) {
+        studyExplanationBox.classList.toggle('hidden', Boolean(question.isTicket));
+    }
     renderMultilineText(document.getElementById('study-explanation'), question.explanation);
     
     // Отображение вариантов ответов (перемешанных)
@@ -1676,7 +2128,7 @@ function displayStudyQuestion() {
             });
         } else if (question.type === 'text') {
             const info = document.createElement('div');
-            info.className = 'study-text-answer';
+            info.className = question.isTicket ? 'study-text-answer study-text-answer--ticket' : 'study-text-answer';
             renderMultilineText(info, question.explanation || 'Ответ вводится вручную.');
             container.appendChild(info);
         } else if (question.type === 'ordering') {
@@ -1745,6 +2197,12 @@ function updateStudyNavigationControls() {
 
 function renderStudyAnswerSummary(element, question) {
     if (!element) {
+        return;
+    }
+
+    if (question.isTicket) {
+        element.textContent = '';
+        element.classList.add('hidden');
         return;
     }
 
@@ -1838,6 +2296,23 @@ function markAsDifficult() {
     displayStudyQuestion();
 }
 
+function markAsGuessed() {
+    const question = currentQuestions[currentQuestionIndex];
+    if (!question) return;
+
+    userProgress.guessedQuestions.add(question.uid);
+    // Наугад ≠ выучен: убираем из изученных, чтобы вернулся в повторение
+    userProgress.studiedQuestions.delete(question.uid);
+    saveProgress();
+    updateMainStats();
+    console.log('Вопрос отмечен как наугад:', question.id);
+
+    const guessedBtn = document.querySelector('.screen.active [id$="-guessed"]');
+    if (guessedBtn) guessedBtn.classList.add('hidden');
+
+    showToast('Отмечено как «наугад» — вопрос вернётся в повторение');
+}
+
 // РЕЖИМ ТРЕНИРОВКА
 function startPracticeMode(questions) {
     const supported = getPracticeSupportedQuestions(questions);
@@ -1886,7 +2361,13 @@ function displayPracticeQuestion() {
     
     if (explanationContainer) explanationContainer.classList.add('hidden');
     if (submitBtn) submitBtn.classList.remove('hidden');
-    if (nextBtn) nextBtn.classList.add('hidden');
+    if (nextBtn) {
+        nextBtn.classList.add('hidden');
+        const isLastQuestion = currentQuestionIndex >= currentQuestions.length - 1;
+        nextBtn.textContent = isLastQuestion ? 'Завершить →' : 'Далее →';
+    }
+    const guessedBtn = document.getElementById('practice-guessed');
+    if (guessedBtn) guessedBtn.classList.add('hidden');
     
     // Отображение вариантов ответов (перемешанных)
     const container = document.getElementById('practice-options');
@@ -1894,6 +2375,7 @@ function displayPracticeQuestion() {
         container.innerHTML = '';
 
         currentShuffledOptions = buildShuffledOptionsForQuestion(question);
+        applyLengthCueHiding(container);
 
         if (question.type === 'single_choice') {
             currentShuffledOptions.forEach(({ optionText, originalIndex }) => {
@@ -2013,7 +2495,13 @@ function submitPracticeAnswer() {
     }
     
     console.log('Ответ отправлен:', { selectedAnswer, selectedAnswersMulti: Array.from(selectedAnswersMulti) }, 'Корректно:', isCorrect);
-    
+
+    // Дебиасинг по длине: записываем событие ответа
+    const selectedForBias = question.type === 'single_choice'
+        ? [Number(selectedAnswer)]
+        : Array.from(selectedAnswersMulti, value => Number(value));
+    recordLengthBiasEvent(question, isCorrect, selectedForBias);
+
     // Обновить статистику
     if (isCorrect) {
         currentSessionCorrect++;
@@ -2067,7 +2555,16 @@ function submitPracticeAnswer() {
     renderMultilineText(explanationEl, question.explanation);
     if (explanationContainer) explanationContainer.classList.remove('hidden');
     if (submitBtn) submitBtn.classList.add('hidden');
-    if (nextBtn) nextBtn.classList.remove('hidden');
+    if (nextBtn) {
+        nextBtn.classList.remove('hidden');
+        nextBtn.focus();
+    }
+    const guessedBtn = document.getElementById('practice-guessed');
+    if (guessedBtn && isCorrect) {
+        guessedBtn.classList.remove('hidden');
+    } else if (guessedBtn) {
+        guessedBtn.classList.add('hidden');
+    }
     
     updatePracticeStats();
 }
@@ -2126,6 +2623,56 @@ function startExamMode(questions) {
     updateExamProgress();
 }
 
+// Режим АНТИ-ПОДСКАЗКА: загружает удлинённый датасет cv-exam-anti-bias
+// и запускает тренировку с перемешиванием вариантов.
+function startAntiBiasMode() {
+    console.log('Старт режима АНТИ-ПОДСКАЗКА');
+
+    // Запоминаем текущий экзамен, чтобы восстановить при выходе
+    if (currentExamId !== 'cv-exam-anti-bias') {
+        antiBiasPreviousExamId = currentExamId;
+    }
+
+    // Если anti-bias датасет уже загружен — запускаем тренировку
+    if (currentExamId === 'cv-exam-anti-bias' && questionsData.length) {
+        const supported = getPracticeSupportedQuestions(questionsData);
+        if (!supported.length) {
+            showToast('Нет вопросов с вариантами ответа для этого режима.');
+            return;
+        }
+        startPracticeMode([...supported]);
+        return;
+    }
+
+    // Иначе переключаемся на anti-bias экзамен, ждём загрузку, потом стартуем
+    const onReady = () => {
+        const supported = getPracticeSupportedQuestions(questionsData);
+        if (!supported.length) {
+            showToast('Нет вопросов с вариантами ответа для этого режима.');
+            return;
+        }
+        startPracticeMode([...supported]);
+    };
+
+    // Переключаем экзамен
+    switchExam('cv-exam-anti-bias');
+
+    // Если данные уже встроены — загрузка синхронная
+    if (questionsData.length) {
+        onReady();
+        return;
+    }
+
+    // Иначе ждём асинхронную загрузку (polling — afterDatasetLoaded не вызывает колбэк)
+    const wait = setInterval(() => {
+        if (questionsData.length) {
+            clearInterval(wait);
+            onReady();
+        }
+    }, 200);
+    setTimeout(() => clearInterval(wait), 10000);
+}
+
 function displayExamQuestion() {
     const question = currentQuestions[currentQuestionIndex];
     selectedAnswer = null;
@@ -2144,8 +2691,14 @@ function displayExamQuestion() {
     // Кнопки
     const submitBtn = document.getElementById('exam-submit');
     const nextBtn = document.getElementById('exam-next');
+    const guessedBtn = document.getElementById('exam-guessed');
     if (submitBtn) submitBtn.classList.remove('hidden');
-    if (nextBtn) nextBtn.classList.add('hidden');
+    if (nextBtn) {
+        nextBtn.classList.add('hidden');
+        const isLastQuestion = currentQuestionIndex >= currentQuestions.length - 1;
+        nextBtn.textContent = isLastQuestion ? 'Завершить →' : 'Далее →';
+    }
+    if (guessedBtn) guessedBtn.classList.add('hidden');
 
     // Опции (перемешанные), без подсказок правильности
     const container = document.getElementById('exam-options');
@@ -2153,6 +2706,7 @@ function displayExamQuestion() {
         container.innerHTML = '';
 
         currentShuffledOptions = buildShuffledOptionsForQuestion(question);
+        applyLengthCueHiding(container);
 
         if (question.type === 'single_choice') {
             currentShuffledOptions.forEach(({ optionText, originalIndex }) => {
@@ -2258,6 +2812,11 @@ function submitExamAnswer() {
     }
 
     // Обновляем прогресс пользователя, но НЕ подсвечиваем правильность сейчас
+    const selectedForBias = question.type === 'single_choice'
+        ? [Number(selectedAnswer)]
+        : Array.from(selectedAnswersMulti, value => Number(value));
+    recordLengthBiasEvent(question, isCorrect, selectedForBias);
+
     if (isCorrect) {
         currentSessionCorrect++;
         userProgress.correctAnswers.add(question.uid);
@@ -2286,8 +2845,13 @@ function submitExamAnswer() {
     // Переключаем кнопки
     const submitBtn = document.getElementById('exam-submit');
     const nextBtn = document.getElementById('exam-next');
+    const guessedBtn = document.getElementById('exam-guessed');
     if (submitBtn) submitBtn.classList.add('hidden');
-    if (nextBtn) nextBtn.classList.remove('hidden');
+    if (nextBtn) {
+        nextBtn.classList.remove('hidden');
+        nextBtn.focus();
+    }
+    if (guessedBtn) guessedBtn.classList.remove('hidden');
 
     updateExamProgress();
 }
@@ -2379,7 +2943,10 @@ function safeRemoveLocalStorage(key) {
 
 // РЕЖИМ ИСПРАВЛЕНИЕ ОШИБОК
 function startErrorsMode() {
-    const mismatchedQuestions = questionsData.filter(q => userProgress.wrongAnswers.has(q.uid) && q.practiceSupported);
+    const mismatchedQuestions = questionsData.filter(q =>
+        (userProgress.wrongAnswers.has(q.uid) || userProgress.guessedQuestions.has(q.uid))
+        && q.practiceSupported
+    );
     const errorQuestions = applyQuestionScope(mismatchedQuestions);
     console.log('Старт режима ИСПРАВЛЕНИЕ ОШИБОК с', errorQuestions.length, 'вопросами при области', currentQuestionScope);
     
@@ -2461,7 +3028,13 @@ function displayErrorQuestion() {
     
     if (explanationContainer) explanationContainer.classList.add('hidden');
     if (submitBtn) submitBtn.classList.remove('hidden');
-    if (nextBtn) nextBtn.classList.add('hidden');
+    if (nextBtn) {
+        nextBtn.classList.add('hidden');
+        const isLastQuestion = currentQuestionIndex >= currentQuestions.length - 1;
+        nextBtn.textContent = isLastQuestion ? 'Завершить →' : 'Далее →';
+    }
+    const guessedBtn = document.getElementById('errors-guessed');
+    if (guessedBtn) guessedBtn.classList.add('hidden');
     
     // Отображение вариантов ответов (перемешанных)
     const container = document.getElementById('errors-options');
@@ -2469,6 +3042,7 @@ function displayErrorQuestion() {
         container.innerHTML = '';
 
         currentShuffledOptions = buildShuffledOptionsForQuestion(question);
+        applyLengthCueHiding(container);
 
         if (question.type === 'single_choice') {
             currentShuffledOptions.forEach(({ optionText, originalIndex }) => {
@@ -2574,10 +3148,17 @@ function submitErrorAnswer() {
     }
     
     console.log('Ответ на ошибку отправлен:', { selectedAnswer, selectedAnswersMulti: Array.from(selectedAnswersMulti) }, 'Корректно:', isCorrect);
-    
-    // Если ответ правильный, убрать из ошибок
+
+    // Дебиасинг по длине: записываем событие ответа
+    const selectedForBias = question.type === 'single_choice'
+        ? [Number(selectedAnswer)]
+        : Array.from(selectedAnswersMulti, value => Number(value));
+    recordLengthBiasEvent(question, isCorrect, selectedForBias);
+
+    // Если ответ правильный, убрать из ошибок и из наугад
     if (isCorrect) {
         userProgress.wrongAnswers.delete(question.uid);
+        userProgress.guessedQuestions.delete(question.uid);
         userProgress.correctAnswers.add(question.uid);
     } else {
         // Увеличить счетчик ошибок
@@ -2621,7 +3202,16 @@ function submitErrorAnswer() {
     renderMultilineText(explanationEl, question.explanation);
     if (explanationContainer) explanationContainer.classList.remove('hidden');
     if (submitBtn) submitBtn.classList.add('hidden');
-    if (nextBtn) nextBtn.classList.remove('hidden');
+    if (nextBtn) {
+        nextBtn.classList.remove('hidden');
+        nextBtn.focus();
+    }
+    const guessedBtn = document.getElementById('errors-guessed');
+    if (guessedBtn && isCorrect) {
+        guessedBtn.classList.remove('hidden');
+    } else if (guessedBtn) {
+        guessedBtn.classList.add('hidden');
+    }
 }
 
 function nextErrorQuestion() {
@@ -2712,6 +3302,10 @@ function displayReviewQuestion() {
     renderQuestionMeta(document.getElementById('review-question-meta'), question);
     
     // Показать правильный ответ
+    const reviewExplanationBox = document.querySelector('#review-screen .explanation-container');
+    if (reviewExplanationBox) {
+        reviewExplanationBox.classList.toggle('hidden', Boolean(question.isTicket));
+    }
     renderMultilineText(document.getElementById('review-explanation'), question.explanation);
     
     // Отображение вариантов ответов (перемешанных, только для показа)
@@ -2741,10 +3335,28 @@ function displayReviewQuestion() {
                 container.appendChild(optionDiv);
             });
         } else if (question.type === 'text') {
-            const info = document.createElement('div');
-            info.className = 'study-text-answer';
-            renderMultilineText(info, question.explanation || 'Ответ вводится вручную.');
-            container.appendChild(info);
+            if (question.isTicket) {
+                const revealBtn = document.createElement('button');
+                revealBtn.type = 'button';
+                revealBtn.className = 'btn btn--outline ticket-reveal-btn';
+                revealBtn.textContent = 'Показать ответ билета (Пробел)';
+
+                const info = document.createElement('div');
+                info.className = 'study-text-answer study-text-answer--ticket hidden';
+                renderMultilineText(info, question.explanation || 'Ответ отсутствует.');
+
+                revealBtn.addEventListener('click', () => {
+                    info.classList.remove('hidden');
+                    revealBtn.classList.add('hidden');
+                });
+
+                container.append(revealBtn, info);
+            } else {
+                const info = document.createElement('div');
+                info.className = 'study-text-answer';
+                renderMultilineText(info, question.explanation || 'Ответ вводится вручную.');
+                container.appendChild(info);
+            }
         } else if (question.type === 'ordering') {
             const list = document.createElement('ol');
             list.className = 'ordering-list ordering-list--study';
@@ -2866,6 +3478,14 @@ function updateTasksFormulasStats() {
         chipEl.classList.toggle('hidden', total === 0);
     }
 
+    const tasksCard = document.getElementById('tasks-formulas-mode');
+    if (tasksCard) {
+        const cardDisabled = total === 0;
+        tasksCard.disabled = cardDisabled;
+        tasksCard.setAttribute('aria-disabled', String(cardDisabled));
+        tasksCard.classList.toggle('mode-card--disabled', cardDisabled);
+    }
+
     const emptyNote = document.getElementById('tasks-empty-note');
     if (emptyNote) {
         emptyNote.classList.toggle('hidden', total > 0);
@@ -2902,12 +3522,14 @@ function updateMainStats() {
     const studiedCount = learnedIds.size;
     const correctCount = scopedQuestions.filter(q => userProgress.correctAnswers.has(q.uid)).length;
     const errorCount = scopedQuestions.filter(q => userProgress.wrongAnswers.has(q.uid)).length;
+    const guessedCount = scopedQuestions.filter(q => userProgress.guessedQuestions.has(q.uid)).length;
     
     const elements = [
         { id: 'total-questions', value: totalQuestions },
         { id: 'studied-count', value: studiedCount },
         { id: 'correct-count', value: correctCount },
-        { id: 'error-count', value: errorCount }
+        { id: 'error-count', value: errorCount },
+        { id: 'guessed-count', value: guessedCount }
     ];
     
     elements.forEach(({ id, value }) => {
@@ -2924,12 +3546,123 @@ function updateMainStats() {
     if (progressTextEl) progressTextEl.textContent = progressPercent + '%';
     
     console.log('Статистика обновлена:', { totalQuestions, studiedCount, correctCount, errorCount, progressPercent });
+    updateLengthBiasPanel();
     updateTasksFormulasStats();
+    updateModeCardAvailability();
+}
+
+// Панель дебиасинга по длине: сравниваем точность в двух бакетах
+function pct(n, d) {
+    return d > 0 ? Math.round((n / d) * 100) : null;
+}
+
+function updateLengthBiasPanel() {
+    const panel = document.getElementById('length-bias-panel');
+    if (!panel) return;
+    const lb = userProgress.lengthBias;
+    if (!lb) return;
+
+    const longestPct = pct(lb.longestCorrect, lb.longestTotal);
+    const otherPct = pct(lb.notLongestCorrect, lb.notLongestTotal);
+    const totalAnswers = lb.longestTotal + lb.notLongestTotal;
+
+    // Показываем панель, когда набралось достаточно ответов в обоих бакетах
+    const minSample = 8;
+    const hasEnough = lb.longestTotal >= minSample && lb.notLongestTotal >= minSample;
+    if (!hasEnough) {
+        panel.classList.add('hidden');
+        return;
+    }
+    panel.classList.remove('hidden');
+
+    const longestEl = document.getElementById('length-bias-longest');
+    const otherEl = document.getElementById('length-bias-other');
+    const statusEl = document.getElementById('length-bias-status');
+    const hintEl = document.getElementById('length-bias-hint');
+    if (longestEl) longestEl.textContent = `${longestPct}%`;
+    if (otherEl) otherEl.textContent = `${otherPct}%`;
+
+    const gap = longestPct - otherPct;
+    let status = '';
+    let hint = '';
+    panel.classList.remove('length-bias-panel--warn', 'length-bias-panel--ok');
+
+    if (gap >= 20) {
+        panel.classList.add('length-bias-panel--warn');
+        status = '⚠️ Заучиваешь длину';
+        hint = `Точность на ${gap}% выше, когда правильный ответ — самый длинный. На экзамене длина не поможет: включи «Скрыть длину ответа» в настройках и читай содержание.`;
+    } else if (gap <= -20) {
+        panel.classList.add('length-bias-panel--warn');
+        status = '⚠️ Избегаешь длинных';
+        hint = `Чаще ошибаешься на вопросах, где правильный — самый длинный (${gap}%). Возможна обратная предвзятость — проверь содержание таких вопросов.`;
+    } else {
+        panel.classList.add('length-bias-panel--ok');
+        status = '✓ Длина не влияет';
+        hint = `Разрыв точности ${gap >= 0 ? '+' : ''}${gap}% — в пределах нормы. Отвечаешь по знанию, а не по длине.`;
+    }
+
+    if (statusEl) statusEl.textContent = status;
+    if (hintEl) hintEl.textContent = hint;
+
+    console.log('Дебиасинг по длине:', { longestPct, otherPct, gap, totalAnswers });
+}
+
+// Доступность и счётчики на карточках режимов главного меню
+function updateModeCardAvailability() {
+    const isSectionSelected = Boolean(currentSection);
+    const scopedQuestions = isSectionSelected
+        ? questionsData.filter((q) => q.section === currentSection)
+        : questionsData;
+
+    const practiceCount = getPracticeSupportedQuestions(scopedQuestions).length;
+    const errorsCount = scopedQuestions.filter(
+        (q) => q.practiceSupported &&
+            (userProgress.wrongAnswers.has(q.uid) || userProgress.guessedQuestions.has(q.uid))
+    ).length;
+    const reviewCount = scopedQuestions.filter(
+        (q) => userProgress.studiedQuestions.has(q.uid) ||
+            userProgress.correctAnswers.has(q.uid) ||
+            userProgress.wrongAnswers.has(q.uid)
+    ).length;
+
+    const hasData = questionsData.length > 0;
+
+    const antiBiasExam = getExamConfig('cv-exam-anti-bias');
+    const antiBiasEmbedded = getEmbeddedExamData(antiBiasExam);
+    const antiBiasCount = antiBiasEmbedded
+        ? transformDataset(antiBiasEmbedded).filter(q => q.practiceSupported).length
+        : 0;
+
+    const cards = [
+        { id: 'study-mode', count: scopedQuestions.length, disabled: scopedQuestions.length === 0 },
+        { id: 'practice-mode', count: practiceCount, disabled: practiceCount === 0 },
+        { id: 'exam-mode', count: practiceCount, disabled: practiceCount === 0 },
+        { id: 'errors-mode', count: errorsCount, disabled: !hasData },
+        { id: 'review-mode', count: reviewCount, disabled: !hasData },
+        { id: 'anti-bias-mode', count: antiBiasCount, disabled: antiBiasCount === 0 }
+    ];
+
+    cards.forEach(({ id, count, disabled }) => {
+        const card = document.getElementById(id);
+        if (!card) {
+            return;
+        }
+        card.disabled = disabled;
+        card.setAttribute('aria-disabled', String(disabled));
+        card.classList.toggle('mode-card--disabled', disabled);
+
+        const chip = card.querySelector('.mode-chip');
+        if (chip) {
+            chip.textContent = String(count);
+            chip.classList.remove('hidden');
+        }
+    });
 }
 
 // Сброс прогресса
 function resetProgress() {
     showToast('Сбросить весь прогресс?', {
+        dismissible: true,
         actions: [
             { label: 'Отмена' },
             {
@@ -2940,8 +3673,10 @@ function resetProgress() {
                     userProgress.correctAnswers.clear();
                     userProgress.wrongAnswers.clear();
                     userProgress.difficultQuestions.clear();
+                    userProgress.guessedQuestions.clear();
                     userProgress.wrongAttempts.clear();
                     userProgress.sectionProgress = {};
+                    resetLengthBiasStats();
 
                     saveProgress();
                     updateMainStats();
@@ -3067,6 +3802,7 @@ function migrateProgressIdsToUids() {
     migrateSet(userProgress.correctAnswers);
     migrateSet(userProgress.wrongAnswers);
     migrateSet(userProgress.difficultQuestions);
+    migrateSet(userProgress.guessedQuestions);
 
     // Map с попытками
     const wa = userProgress.wrongAttempts;
@@ -3143,9 +3879,53 @@ function buildShuffledOptionsForQuestion(question) {
     return shuffled;
 }
 
+// Режимы, где пользователь отвечает на вопрос (и где уместно скрывать подсказку по длине)
+const LENGTH_CUE_HIDE_MODES = new Set(['practice', 'exam', 'errors']);
+
+function isLengthCueHidingActive() {
+    return Boolean(appSettings.practiceHideLengthCue) && LENGTH_CUE_HIDE_MODES.has(currentMode);
+}
+
+// Применить/снять выравнивание высоты вариантов к контейнеру.
+// hide=true → все варианты одной высоты (по самому высокому), текст виден полностью;
+// hide=false → обычное поведение.
+function applyLengthCueHiding(container) {
+    if (!container) return;
+    const hide = isLengthCueHidingActive();
+    container.classList.toggle('options-container--length-hidden', hide);
+    container.classList.remove('options-container--revealed');
+
+    if (hide) {
+        // Выравниваем высоты после отрисовки
+        requestAnimationFrame(() => equalizeOptionHeights(container));
+    } else {
+        container.querySelectorAll('.option-item').forEach(item => {
+            item.style.minHeight = '';
+        });
+    }
+}
+
+function equalizeOptionHeights(container) {
+    const items = container.querySelectorAll('.option-item');
+    if (items.length < 2) return;
+    // Сбросить прежнее значение для корректного замера
+    items.forEach(item => { item.style.minHeight = ''; });
+    let maxH = 0;
+    items.forEach(item => { maxH = Math.max(maxH, item.offsetHeight); });
+    if (maxH > 0) {
+        items.forEach(item => { item.style.minHeight = maxH + 'px'; });
+    }
+}
+
+// Переприменить скрытие к активному контейнеру без перерисовки вопроса
+function applyLengthCueHidingToActiveScreen() {
+    const container = document.querySelector('.screen.active .options-container');
+    applyLengthCueHiding(container);
+}
+
 // Прокрутка к началу карточки вопроса при смене
 function scrollQuestionTop() {
-    const card = document.querySelector('.question-card');
+    const card = document.querySelector('.screen.active .question-card');
     if (card) {
         card.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

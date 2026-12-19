@@ -34,15 +34,27 @@ function sanitizeHtmlMessage(text) {
 }
 
 async function startBot({ token, polling = true }) {
-  const defaultExam = getDefaultExam();
-  if (!defaultExam) {
+  const registryDefault = getDefaultExam();
+  if (!registryDefault) {
     throw new Error('В registry нет ни одного экзамена (EXAMS пуст).');
   }
 
   // 1. Загрузка данных и построение поисковых индексов
   const enginesByExamId = new Map();
   for (const exam of EXAMS) {
-    const questions = await exam.loadQuestions();
+    let questions;
+    try {
+      questions = await exam.loadQuestions();
+    } catch (e) {
+      console.warn(
+        `Skipping exam "${exam.id}": failed to load questions (${e.message}).`
+      );
+      continue;
+    }
+    if (!questions || questions.length === 0) {
+      console.warn(`Skipping exam "${exam.id}": empty question set.`);
+      continue;
+    }
     const engine = buildSearchEngine(questions);
     enginesByExamId.set(exam.id, {
       exam,
@@ -50,6 +62,18 @@ async function startBot({ token, polling = true }) {
       questionsCount: questions.length,
     });
     console.log(`Loaded ${questions.length} questions for exam "${exam.id}"`);
+  }
+
+  // Экзамены, чьи датасеты недоступны на этом сервере, не загрузятся.
+  // Дефолтным считаем первый успешно загруженный (fallback на vvk).
+  // Можно переопределить через env DEFAULT_EXAM (id экзамена).
+  const envDefaultId = process.env.DEFAULT_EXAM;
+  const defaultExam =
+    (envDefaultId && enginesByExamId.get(envDefaultId)?.exam) ||
+    enginesByExamId.get(registryDefault.id)?.exam ||
+    enginesByExamId.values().next().value?.exam;
+  if (!defaultExam) {
+    throw new Error('Не удалось загрузить ни одного экзамена.');
   }
 
   const bot = new TelegramBot(token, { polling });
@@ -74,18 +98,20 @@ async function startBot({ token, polling = true }) {
   // --- UX: Клавиатуры ---
 
   function buildExamInlineKeyboard(currentExamId) {
-    // Список экзаменов кнопками
-    const buttons = listExams().map((e) => {
-      const isSelected = e.id === currentExamId;
-      const marker = isSelected ? '✅ ' : '';
-      const count = enginesByExamId.get(e.id)?.questionsCount || 0;
-      return [
-        {
-          text: `${marker}${e.title} (${count})`,
-          callback_data: `set_exam:${e.id}`,
-        },
-      ];
-    });
+    // Список экзаменов кнопками (только успешно загруженные)
+    const buttons = listExams()
+      .filter((e) => enginesByExamId.has(e.id))
+      .map((e) => {
+        const isSelected = e.id === currentExamId;
+        const marker = isSelected ? '✅ ' : '';
+        const count = enginesByExamId.get(e.id)?.questionsCount || 0;
+        return [
+          {
+            text: `${marker}${e.title} (${count})`,
+            callback_data: `set_exam:${e.id}`,
+          },
+        ];
+      });
     return { inline_keyboard: buttons };
   }
 

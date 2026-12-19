@@ -1,8 +1,16 @@
 // src/exams/registry.js
 const vvk2018 = require('./vvk2018');
 const zis = require('./zis');
+const cvExam = require('./cvExam');
+const { loadQuestions } = require('../dataLoader');
 
-const EXAMS = [vvk2018, zis];
+const residualModule5 = {
+  id: 'residual-module-5',
+  title: 'остаточные знания 5 модуль',
+  loadQuestions: () => loadQuestions('residual-module-5-data.js', '__RESIDUAL_MODULE_5'),
+};
+
+const EXAMS = [vvk2018, zis, cvExam, residualModule5];
 
 function listExams() {
   return EXAMS.map(({ id, title }) => ({ id, title }));

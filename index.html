@@ -4,6 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Экзаменационный тренажер</title>
+    <script>
+      // Устанавливаем тему до первой отрисовки, чтобы избежать вспышки (FOUC)
+      // и обеспечить работу предпочтений ОС при отсутствии явного выбора.
+      (function () {
+        try {
+          var saved = localStorage.getItem('app-theme');
+          var theme = saved === 'light' || saved === 'dark'
+            ? saved
+            : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          document.documentElement.setAttribute('data-color-scheme', theme);
+        } catch (_) {
+          document.documentElement.setAttribute('data-color-scheme', 'light');
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -20,11 +35,16 @@
             </div>
 
             <div class="sidebar__section">
+                <div class="sidebar__label">Экзамен</div>
+                <select id="exam-select-sidebar" class="form-control" aria-label="Выбор экзамена"></select>
+            </div>
+
+            <div class="sidebar__section">
                 <div class="sidebar__label">Раздел</div>
-                <select id="section-select-sidebar" class="form-control hidden" aria-label="Выбор раздела">
+                <select id="section-select-sidebar" class="form-control" aria-label="Выбор раздела">
                     <option value="">Все разделы</option>
                 </select>
-                <div id="section-select-enhanced" class="select-enhanced" role="button" aria-haspopup="listbox" aria-expanded="false" tabindex="0">
+                <div id="section-select-enhanced" class="select-enhanced hidden" role="button" aria-haspopup="listbox" aria-expanded="false" tabindex="0">
                     <div class="select-enhanced__value">Все разделы</div>
                     <div class="select-enhanced__list" role="listbox"></div>
                 </div>
@@ -43,6 +63,11 @@
                     <span class="toggle__label">Тренировка: последовательные вопросы</span>
                 </label>
                 <label class="toggle">
+                    <input type="checkbox" id="practice-hide-length-toggle" />
+                    <span class="toggle__switch" aria-hidden="true"></span>
+                    <span class="toggle__label">Скрыть длину ответа</span>
+                </label>
+                <label class="toggle">
                     <input type="checkbox" id="study-show-options-toggle" />
                     <span class="toggle__switch" aria-hidden="true"></span>
                     <span class="toggle__label">Учёба: показывать другие варианты</span>
@@ -59,6 +84,16 @@
                 <h1>Экзаменационный тренажер</h1>
                 <p class="subtitle">Интеллектуальная система подготовки к экзамену</p>
             </header>
+
+            <!-- Состояния загрузки/ошибки данных -->
+            <div id="main-loading" class="main-state main-state--loading hidden" role="status" aria-live="polite">
+                <span class="spinner" aria-hidden="true"></span>
+                <span>Загрузка вопросов…</span>
+            </div>
+            <div id="main-load-error" class="main-state main-state--error hidden" role="alert">
+                <span id="main-load-error-text">Не удалось загрузить вопросы.</span>
+                <button class="btn btn--primary btn--sm" id="retry-load" type="button">Повторить</button>
+            </div>
 
             <!-- Статистика -->
             <div class="stats-section">
@@ -80,6 +115,10 @@
                         <div class="stat-number" id="error-count">0</div>
                         <div class="stat-label">Ошибок</div>
                     </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="guessed-count">0</div>
+                        <div class="stat-label">Наугад</div>
+                    </div>
                 </div>
                 <div class="progress-container">
                     <div class="progress-label">Общий прогресс изучения</div>
@@ -88,45 +127,76 @@
                     </div>
                     <div class="progress-text" id="progress-percent">0%</div>
                 </div>
+
+                <!-- Метрика дебиасинга по длине ответа -->
+                <div class="length-bias-panel hidden" id="length-bias-panel" aria-live="polite">
+                    <div class="length-bias-panel__header">
+                        <span class="length-bias-panel__title">Подсказка по длине ответа</span>
+                        <span class="length-bias-panel__status" id="length-bias-status"></span>
+                    </div>
+                    <div class="length-bias-panel__stats">
+                        <div class="length-bias-stat">
+                            <span class="length-bias-stat__value" id="length-bias-longest">—</span>
+                            <span class="length-bias-stat__label">Точность, когда правильный — самый длинный</span>
+                        </div>
+                        <div class="length-bias-stat">
+                            <span class="length-bias-stat__value" id="length-bias-other">—</span>
+                            <span class="length-bias-stat__label">Точность, когда правильный — НЕ самый длинный</span>
+                        </div>
+                    </div>
+                    <div class="length-bias-panel__hint" id="length-bias-hint"></div>
+                </div>
             </div>
 
             <!-- Режимы обучения -->
             <div class="modes-grid">
                 <button class="mode-card" id="study-mode" data-mode="study">
-                    <div class="mode-icon">📚</div>
+                    <div class="mode-icon" aria-hidden="true">📚</div>
                     <h3>УЧЕБА</h3>
                     <p>Изучение материала с правильными ответами и объяснениями</p>
+                    <span class="mode-chip hidden" id="study-mode-count">0</span>
                 </button>
 
                 <button class="mode-card" id="practice-mode" data-mode="practice">
-                    <div class="mode-icon">🎯</div>
+                    <div class="mode-icon" aria-hidden="true">🎯</div>
                     <h3>ТРЕНИРОВКА</h3>
                     <p>Прохождение тестов с проверкой ответов</p>
+                    <span class="mode-chip hidden" id="practice-mode-count">0</span>
                 </button>
 
                 <button class="mode-card mode-card--accent" id="tasks-formulas-mode" data-mode="tasks-formulas">
-                    <div class="mode-icon">🧮</div>
+                    <div class="mode-icon" aria-hidden="true">🧮</div>
                     <h3>ЗАДАЧИ И ФОРМУЛЫ</h3>
                     <p>Расчётные вопросы и ключевые формулы</p>
                     <span class="mode-chip mode-chip--accent hidden" id="tasks-mode-count">0</span>
                 </button>
 
                 <button class="mode-card" id="errors-mode" data-mode="errors">
-                    <div class="mode-icon">🔍</div>
+                    <div class="mode-icon" aria-hidden="true">🔍</div>
                     <h3>ИСПРАВЛЕНИЕ ОШИБОК</h3>
                     <p>Повторение вопросов с ошибками</p>
+                    <span class="mode-chip hidden" id="errors-mode-count">0</span>
                 </button>
 
                 <button class="mode-card" id="review-mode" data-mode="review">
-                    <div class="mode-icon">🔄</div>
+                    <div class="mode-icon" aria-hidden="true">🔄</div>
                     <h3>ПОВТОРЕНИЕ</h3>
                     <p>Случайное повторение всех вопросов</p>
+                    <span class="mode-chip hidden" id="review-mode-count">0</span>
                 </button>
 
                  <button class="mode-card" id="exam-mode" data-mode="exam">
-                    <div class="mode-icon">🧪</div>
+                    <div class="mode-icon" aria-hidden="true">🧪</div>
                     <h3>ЭКЗАМЕН</h3>
                     <p>Все вопросы в случайном порядке, без подсказок</p>
+                    <span class="mode-chip hidden" id="exam-mode-count">0</span>
+                </button>
+
+                <button class="mode-card mode-card--accent" id="anti-bias-mode" data-mode="anti-bias">
+                    <div class="mode-icon" aria-hidden="true">📏</div>
+                    <h3>АНТИ-ПОДСКАЗКА</h3>
+                    <p>Компьютерное зрение: дистракторы удлинены, длина не выдаёт правильный ответ</p>
+                    <span class="mode-chip mode-chip--accent hidden" id="anti-bias-mode-count">0</span>
                 </button>
             </div>
         </div>
@@ -139,7 +209,7 @@
                     <h2>Режим УЧЕБА</h2>
                     <div class="screen-scope-badge hidden" aria-live="polite"></div>
                 </div>
-                <div class="question-counter">
+                <div class="question-counter" aria-live="polite" aria-atomic="true">
                     <span id="study-current">1</span> / <span id="study-total">10</span>
                 </div>
             </div>
@@ -172,7 +242,7 @@
                     <h2>Режим ТРЕНИРОВКА</h2>
                     <div class="screen-scope-badge hidden" aria-live="polite"></div>
                 </div>
-                <div class="question-counter">
+                <div class="question-counter" aria-live="polite" aria-atomic="true">
                     <span id="practice-current">1</span> / <span id="practice-total">10</span>
                 </div>
             </div>
@@ -203,6 +273,7 @@
 
             <div class="practice-controls">
                 <button class="btn btn--primary" id="practice-submit">Ответить</button>
+                <button class="btn btn--secondary hidden" id="practice-guessed" title="Отметить, что ответ был наугад">🎲 Наугад</button>
                 <button class="btn btn--primary hidden" id="practice-next">Далее →</button>
             </div>
         </div>
@@ -283,9 +354,9 @@
                <h2>Режим ЭКЗАМЕН</h2>
                <div class="screen-scope-badge hidden" aria-live="polite"></div>
              </div>
-             <div class="question-counter">
-               <span id="exam-current">1</span> / <span id="exam-total">0</span>
-             </div>
+              <div class="question-counter" aria-live="polite" aria-atomic="true">
+                <span id="exam-current">1</span> / <span id="exam-total">0</span>
+              </div>
            </div>
 
            <div class="practice-stats">
@@ -307,6 +378,7 @@
 
            <div class="practice-controls">
              <button class="btn btn--primary" id="exam-submit">Ответить</button>
+             <button class="btn btn--secondary hidden" id="exam-guessed" title="Отметить, что ответ был наугад">🎲 Наугад</button>
              <button class="btn btn--primary hidden" id="exam-next">Далее →</button>
            </div>
          </div>
@@ -319,7 +391,7 @@
                     <h2>Исправление ошибок</h2>
                     <div class="screen-scope-badge hidden" aria-live="polite"></div>
                 </div>
-                <div class="question-counter">
+                <div class="question-counter" aria-live="polite" aria-atomic="true">
                     <span id="errors-current">1</span> / <span id="errors-total">0</span>
                 </div>
             </div>
@@ -342,6 +414,7 @@
 
             <div class="errors-controls">
                 <button class="btn btn--primary" id="errors-submit">Ответить</button>
+                <button class="btn btn--secondary hidden" id="errors-guessed" title="Отметить, что ответ был наугад">🎲 Наугад</button>
                 <button class="btn btn--primary hidden" id="errors-next">Далее →</button>
             </div>
 
@@ -362,7 +435,7 @@
                     <h2>Режим ПОВТОРЕНИЕ</h2>
                     <div class="screen-scope-badge hidden" aria-live="polite"></div>
                 </div>
-                <div class="question-counter">
+                <div class="question-counter" aria-live="polite" aria-atomic="true">
                     <span id="review-current">1</span> / <span id="review-total">0</span>
                 </div>
             </div>
@@ -430,6 +503,10 @@
                         <dd>Добавить или убрать вопрос из списка сложных</dd>
                     </div>
                     <div class="shortcut-list__item">
+                        <dt>G</dt>
+                        <dd>Отметить, что ответ был наугад (после правильного ответа)</dd>
+                    </div>
+                    <div class="shortcut-list__item">
                         <dt>M</dt>
                         <dd>Вернуться в главное меню</dd>
                     </div>
@@ -460,6 +537,11 @@
     </div>
 
     <script src="vvk-2018-data.js"></script>
+    <script src="cv-exam-data.js"></script>
+    <script src="cv-exam-anti-bias-data.js"></script>
+    <script src="residual-module-5-data.js"></script>
+    <script src="building-materials-tickets-data.js"></script>
+    <script src="building-materials-tests-data.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

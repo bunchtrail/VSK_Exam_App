@@ -2,15 +2,19 @@ const fs = require('fs/promises');
 const path = require('path');
 const { normalizeWhitespace } = require('./textUtils');
 
-const DATA_FILE_PATH = path.resolve(__dirname, '..', '..', 'vvk-2018-data.js');
-
-async function loadQuestions() {
-  const raw = await fs.readFile(DATA_FILE_PATH, 'utf8');
-  const match = raw.match(/window\.__VVK_VVK2018\s*=\s*(\{[\s\S]*\});?/);
+async function loadQuestions(filename = 'vvk-2018-data.js', embeddedKey = '__VVK_VVK2018') {
+  let raw;
+  try {
+    raw = await fs.readFile(path.resolve(__dirname, '..', '..', filename), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    raw = await fs.readFile(path.resolve(__dirname, '..', 'data', filename), 'utf8');
+  }
+  const match = raw.match(new RegExp(`window\\.${embeddedKey}\\s*=\\s*(\\{[\\s\\S]*\\});?`));
 
   if (!match) {
     throw new Error(
-      'Не удалось извлечь данные вопросов из vvk-2018-data.js. Проверьте формат файла.'
+      `Не удалось извлечь данные вопросов из ${filename}. Проверьте формат файла.`
     );
   }
 
