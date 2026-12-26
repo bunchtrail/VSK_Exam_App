@@ -55,13 +55,21 @@ async function startBot({ token, polling = true }) {
       console.warn(`Skipping exam "${exam.id}": empty question set.`);
       continue;
     }
-    const engine = buildSearchEngine(questions);
     enginesByExamId.set(exam.id, {
       exam,
-      engine,
+      questions,
+      engine: null,
       questionsCount: questions.length,
     });
     console.log(`Loaded ${questions.length} questions for exam "${exam.id}"`);
+  }
+
+  function ensureEngine(entry) {
+    if (!entry.engine) {
+      entry.engine = buildSearchEngine(entry.questions);
+      entry.questions = null;
+    }
+    return entry.engine;
   }
 
   // Экзамены, чьи датасеты недоступны на этом сервере, не загрузятся.
@@ -227,7 +235,9 @@ async function startBot({ token, polling = true }) {
       }
 
       // 2. Поиск
-      const { exam, engine } = getUserExam(chatId, userId);
+      const entry = getUserExam(chatId, userId);
+      const { exam } = entry;
+      const engine = ensureEngine(entry);
       // UX: Показываем "typing", чтобы пользователь видел реакцию
       bot.sendChatAction(chatId, 'typing').catch(() => {});
 

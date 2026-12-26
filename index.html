@@ -3,10 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Экзаменационный тренажер</title>
+    <title>Экзаменационный тренажёр</title>
     <script>
-      // Устанавливаем тему до первой отрисовки, чтобы избежать вспышки (FOUC)
-      // и обеспечить работу предпочтений ОС при отсутствии явного выбора.
       (function () {
         try {
           var saved = localStorage.getItem('app-theme');
@@ -22,514 +20,774 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
+    <svg class="svg-sprite" aria-hidden="true" focusable="false">
+        <symbol id="icon-school" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 9l-10 -4l-10 4l10 4l10 -4v6" />
+            <path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4" />
+        </symbol>
+        <symbol id="icon-book-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 4v16h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12" />
+            <path d="M19 16h-12a2 2 0 0 0 -2 2" />
+            <path d="M9 8h6" />
+        </symbol>
+        <symbol id="icon-target-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0" />
+            <path d="M12 7a5 5 0 1 0 5 5" />
+            <path d="M13 3.055a9 9 0 1 0 7.941 7.945" />
+            <path d="M15 6v3h3l3 -3h-3v-3l-3 3" />
+            <path d="M15 9l-3 3" />
+        </symbol>
+        <symbol id="icon-calculator" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -14" />
+            <path d="M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1l0 -1" />
+            <path d="M8 14l0 .01" />
+            <path d="M12 14l0 .01" />
+            <path d="M16 14l0 .01" />
+            <path d="M8 17l0 .01" />
+            <path d="M12 17l0 .01" />
+            <path d="M16 17l0 .01" />
+        </symbol>
+        <symbol id="icon-alert-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+            <path d="M12 8v4" />
+            <path d="M12 16h.01" />
+        </symbol>
+        <symbol id="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4" />
+            <path d="M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4" />
+        </symbol>
+        <symbol id="icon-clipboard-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 5h-2a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-12a2 2 0 0 0 -2 -2h-2" />
+            <path d="M9 5a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2" />
+            <path d="M9 14l2 2l4 -4" />
+        </symbol>
+        <symbol id="icon-ruler-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 3l4 4l-14 14l-4 -4l14 -14" />
+            <path d="M16 7l-1.5 -1.5" />
+            <path d="M13 10l-1.5 -1.5" />
+            <path d="M10 13l-1.5 -1.5" />
+            <path d="M7 16l-1.5 -1.5" />
+        </symbol>
+        <symbol id="icon-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245" />
+        </symbol>
+        <symbol id="icon-star-filled" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+            <path d="M8.243 7.34l-6.38 .925l-.113 .023a1 1 0 0 0 -.44 1.684l4.622 4.499l-1.09 6.355l-.013 .11a1 1 0 0 0 1.464 .944l5.706 -3l5.693 3l.1 .046a1 1 0 0 0 1.352 -1.1l-1.091 -6.355l4.624 -4.5l.078 -.085a1 1 0 0 0 -.633 -1.62l-6.38 -.926l-2.852 -5.78a1 1 0 0 0 -1.794 0l-2.853 5.78z" />
+        </symbol>
+        <symbol id="icon-dice-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14" />
+            <path d="M8 8.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" fill="currentColor" />
+            <path d="M15 8.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" fill="currentColor" />
+            <path d="M15 15.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" fill="currentColor" />
+            <path d="M8 15.5a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" fill="currentColor" />
+            <path d="M11.5 12a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0" fill="currentColor" />
+        </symbol>
+        <symbol id="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l5 5l10 -10" />
+        </symbol>
+        <symbol id="icon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6l-12 12" />
+            <path d="M6 6l12 12" />
+        </symbol>
+        <symbol id="icon-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+            <path d="M9 12l2 2l4 -4" />
+        </symbol>
+        <symbol id="icon-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 9v4" />
+            <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0" />
+            <path d="M12 16h.01" />
+        </symbol>
+        <symbol id="icon-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l14 0" />
+            <path d="M5 12l6 6" />
+            <path d="M5 12l6 -6" />
+        </symbol>
+        <symbol id="icon-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l14 0" />
+            <path d="M13 18l6 -6" />
+            <path d="M13 6l6 6" />
+        </symbol>
+        <symbol id="icon-layout-sidebar-left-collapse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+            <path d="M9 4v16" />
+            <path d="M15 10l-2 2l2 2" />
+        </symbol>
+        <symbol id="icon-layout-sidebar-left-expand" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12" />
+            <path d="M9 4v16" />
+            <path d="M14 10l2 2l-2 2" />
+        </symbol>
+        <symbol id="icon-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 8a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2l0 -8" />
+            <path d="M6 10l0 .01" />
+            <path d="M10 10l0 .01" />
+            <path d="M14 10l0 .01" />
+            <path d="M18 10l0 .01" />
+            <path d="M6 14l0 .01" />
+            <path d="M18 14l0 .01" />
+            <path d="M10 14l4 .01" />
+        </symbol>
+        <symbol id="icon-arrows-shuffle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 4l3 3l-3 3" />
+            <path d="M18 20l3 -3l-3 -3" />
+            <path d="M3 7h3a5 5 0 0 1 5 5a5 5 0 0 0 5 5h5" />
+            <path d="M21 7h-5a4.978 4.978 0 0 0 -3 1m-4 8a4.984 4.984 0 0 1 -3 1h-3" />
+        </symbol>
+        <symbol id="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0" />
+            <path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6" />
+        </symbol>
+        <symbol id="icon-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 7l16 0" />
+            <path d="M10 11l0 6" />
+            <path d="M14 11l0 6" />
+            <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" />
+            <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" />
+        </symbol>
+        <symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 9l6 6l6 -6" />
+        </symbol>
+    </svg>
+
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <button id="shortcut-help-toggle" class="shortcut-help-toggle" type="button" aria-expanded="false" aria-controls="shortcut-help-panel" title="Горячие клавиши">?</button>
+
     <div class="app-layout">
-        <button id="sidebar-toggle" class="sidebar-toggle btn btn--outline" type="button" aria-pressed="false" aria-label="Скрыть боковую панель">Скрыть панель</button>
-        <aside class="sidebar" role="navigation" aria-label="Боковая панель">
+        <aside id="app-sidebar" class="sidebar" role="navigation" aria-label="Боковая панель">
             <div class="sidebar__header">
-                <div class="brand" title="Экзаменационный тренажер">
-                    <span class="brand__icon" aria-hidden="true">🎓</span>
-                    <span class="brand__name">Тренажер</span>
+                <div class="brand" title="Экзаменационный тренажёр">
+                    <span class="brand__icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-school"></use></svg></span>
+                    <span class="brand__name">Тренажёр</span>
+                </div>
+                <button id="sidebar-close" class="sidebar__close-btn" type="button" aria-label="Закрыть панель">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+                </button>
+            </div>
+
+            <div class="sidebar__section">
+                <label class="sidebar__label" for="exam-select-sidebar">Экзамен</label>
+                <div class="select-wrap">
+                    <select id="exam-select-sidebar" class="form-control form-control--select"></select>
+                    <svg class="select-wrap__chevron icon" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
                 </div>
             </div>
 
             <div class="sidebar__section">
-                <div class="sidebar__label">Экзамен</div>
-                <select id="exam-select-sidebar" class="form-control" aria-label="Выбор экзамена"></select>
-            </div>
-
-            <div class="sidebar__section">
-                <div class="sidebar__label">Раздел</div>
-                <select id="section-select-sidebar" class="form-control" aria-label="Выбор раздела">
+                <span class="sidebar__label" id="section-select-label">Раздел</span>
+                <select id="section-select-sidebar" class="form-control hidden" aria-labelledby="section-select-label">
                     <option value="">Все разделы</option>
                 </select>
-                <div id="section-select-enhanced" class="select-enhanced hidden" role="button" aria-haspopup="listbox" aria-expanded="false" tabindex="0">
-                    <div class="select-enhanced__value">Все разделы</div>
-                    <div class="select-enhanced__list" role="listbox"></div>
+                <div class="select-enhanced-wrap">
+                    <div id="section-select-enhanced" class="select-enhanced" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="section-select-listbox" aria-labelledby="section-select-label" tabindex="0">
+                        <span class="select-enhanced__value">Все разделы</span>
+                        <svg class="select-enhanced__chevron icon" aria-hidden="true"><use href="#icon-chevron-down"></use></svg>
+                    </div>
+                    <div id="section-select-listbox" class="select-enhanced__list" role="listbox" aria-labelledby="section-select-label"></div>
                 </div>
             </div>
 
             <div class="sidebar__section">
                 <div class="sidebar__label">Настройки</div>
                 <label class="toggle">
-                    <input type="checkbox" id="theme-toggle" />
+                    <input type="checkbox" id="theme-toggle">
                     <span class="toggle__switch" aria-hidden="true"></span>
-                    <span class="toggle__label">Темная тема</span>
+                    <span class="toggle__label">Тёмная тема</span>
                 </label>
-                <label class="toggle">
-                    <input type="checkbox" id="practice-sequential-toggle" />
+                <label class="toggle" data-test-only="true">
+                    <input type="checkbox" id="practice-sequential-toggle">
                     <span class="toggle__switch" aria-hidden="true"></span>
-                    <span class="toggle__label">Тренировка: последовательные вопросы</span>
+                    <span class="toggle__label">Тренировка: вопросы по порядку</span>
                 </label>
-                <label class="toggle">
-                    <input type="checkbox" id="practice-hide-length-toggle" />
+                <label class="toggle" data-test-only="true">
+                    <input type="checkbox" id="practice-hide-length-toggle">
                     <span class="toggle__switch" aria-hidden="true"></span>
                     <span class="toggle__label">Скрыть длину ответа</span>
                 </label>
-                <label class="toggle">
-                    <input type="checkbox" id="study-show-options-toggle" />
+                <label class="toggle" data-test-only="true">
+                    <input type="checkbox" id="study-show-options-toggle">
                     <span class="toggle__switch" aria-hidden="true"></span>
                     <span class="toggle__label">Учёба: показывать другие варианты</span>
                 </label>
-                <button class="btn btn--secondary btn--full-width mt-8" id="reset-progress">Сбросить прогресс</button>
+                <button class="btn btn--danger-outline btn--full-width mt-8" id="reset-progress" type="button">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-trash"></use></svg>
+                    <span>Сбросить прогресс</span>
+                </button>
             </div>
         </aside>
+        <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
 
         <main class="content-area">
-            <div class="container">
-                <!-- Главное меню -->
-                <div id="main-menu" class="screen active">
-            <header class="app-header">
-                <h1>Экзаменационный тренажер</h1>
-                <p class="subtitle">Интеллектуальная система подготовки к экзамену</p>
+            <header class="app-topbar">
+                <button id="sidebar-toggle" class="topbar-btn" type="button" aria-expanded="true" aria-controls="app-sidebar">
+                    <svg class="icon" id="sidebar-toggle-icon" aria-hidden="true"><use href="#icon-layout-sidebar-left-collapse"></use></svg>
+                    <span class="topbar-btn__label" id="sidebar-toggle-label">Скрыть панель</span>
+                </button>
+                <div class="topbar-exam-name" id="topbar-exam-name"></div>
+                <button id="shortcut-help-toggle" class="topbar-btn topbar-btn--secondary" type="button" aria-expanded="false" aria-controls="shortcut-help-panel" title="Горячие клавиши (?)">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-keyboard"></use></svg>
+                    <span class="topbar-btn__label topbar-btn__label--desktop">Клавиши</span>
+                </button>
             </header>
 
-            <!-- Состояния загрузки/ошибки данных -->
-            <div id="main-loading" class="main-state main-state--loading hidden" role="status" aria-live="polite">
-                <span class="spinner" aria-hidden="true"></span>
-                <span>Загрузка вопросов…</span>
-            </div>
-            <div id="main-load-error" class="main-state main-state--error hidden" role="alert">
-                <span id="main-load-error-text">Не удалось загрузить вопросы.</span>
-                <button class="btn btn--primary btn--sm" id="retry-load" type="button">Повторить</button>
-            </div>
+            <div class="container">
+                <div id="main-menu" class="screen active">
+                    <header class="app-header">
+                        <h1>Экзаменационный тренажёр</h1>
+                        <p class="subtitle" id="main-exam-subtitle">Выберите режим для подготовки</p>
+                    </header>
 
-            <!-- Статистика -->
-            <div class="stats-section">
-                <h2>Ваш прогресс</h2>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-number" id="total-questions">0</div>
-                        <div class="stat-label">Всего вопросов</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-number" id="studied-count">0</div>
-                        <div class="stat-label">Изучено</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-number" id="correct-count">0</div>
-                        <div class="stat-label">Правильных</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-number" id="error-count">0</div>
-                        <div class="stat-label">Ошибок</div>
-                    </div>
-                    <div class="stat-card">
-                        <div class="stat-number" id="guessed-count">0</div>
-                        <div class="stat-label">Наугад</div>
-                    </div>
-                </div>
-                <div class="progress-container">
-                    <div class="progress-label">Общий прогресс изучения</div>
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="main-progress"></div>
-                    </div>
-                    <div class="progress-text" id="progress-percent">0%</div>
-                </div>
-
-                <!-- Метрика дебиасинга по длине ответа -->
-                <div class="length-bias-panel hidden" id="length-bias-panel" aria-live="polite">
-                    <div class="length-bias-panel__header">
-                        <span class="length-bias-panel__title">Подсказка по длине ответа</span>
-                        <span class="length-bias-panel__status" id="length-bias-status"></span>
-                    </div>
-                    <div class="length-bias-panel__stats">
-                        <div class="length-bias-stat">
-                            <span class="length-bias-stat__value" id="length-bias-longest">—</span>
-                            <span class="length-bias-stat__label">Точность, когда правильный — самый длинный</span>
+                    <div id="main-loading" class="main-state main-state--loading skeleton-loader hidden" role="status" aria-live="polite">
+                        <div class="skeleton-row" aria-hidden="true">
+                            <div class="skeleton-block skeleton-line"></div>
+                            <div class="skeleton-block skeleton-line skeleton-line--short"></div>
                         </div>
-                        <div class="length-bias-stat">
-                            <span class="length-bias-stat__value" id="length-bias-other">—</span>
-                            <span class="length-bias-stat__label">Точность, когда правильный — НЕ самый длинный</span>
+                        <div class="skeleton-grid" aria-hidden="true">
+                            <div class="skeleton-block"></div>
+                            <div class="skeleton-block"></div>
+                            <div class="skeleton-block"></div>
+                        </div>
+                        <span class="main-state__label">Загрузка вопросов...</span>
+                    </div>
+
+                    <div id="main-load-error" class="main-state main-state--error hidden" role="alert">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-alert-triangle"></use></svg>
+                        <span id="main-load-error-text">Не удалось загрузить вопросы.</span>
+                        <button class="btn btn--primary btn--sm" id="retry-load" type="button">Повторить</button>
+                    </div>
+
+                    <div class="stats-section">
+                        <h2>Ваш прогресс</h2>
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="stat-number" id="total-questions">0</div>
+                                <div class="stat-label">Всего</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-number" id="studied-count">0</div>
+                                <div class="stat-label">Изучено</div>
+                            </div>
+                            <div class="stat-item stat-item--test-only">
+                                <div class="stat-number" id="correct-count">0</div>
+                                <div class="stat-label">Правильных</div>
+                            </div>
+                            <div class="stat-item stat-item--test-only">
+                                <div class="stat-number" id="error-count">0</div>
+                                <div class="stat-label">Ошибок</div>
+                            </div>
+                            <div class="stat-item stat-item--test-only">
+                                <div class="stat-number" id="guessed-count">0</div>
+                                <div class="stat-label">Наугад</div>
+                            </div>
+                        </div>
+                        <div class="progress-container">
+                            <div class="progress-label">Общий прогресс изучения</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="main-progress"></div>
+                            </div>
+                            <div class="progress-text" id="progress-percent">0%</div>
+                        </div>
+
+                        <div class="length-bias-panel hidden" id="length-bias-panel" aria-live="polite">
+                            <div class="length-bias-panel__header">
+                                <span class="length-bias-panel__title">Подсказка по длине ответа</span>
+                                <span class="length-bias-panel__status" id="length-bias-status"></span>
+                            </div>
+                            <div class="length-bias-panel__stats">
+                                <div class="length-bias-stat">
+                                    <span class="length-bias-stat__value" id="length-bias-longest">-</span>
+                                    <span class="length-bias-stat__label">Точность, когда правильный ответ самый длинный</span>
+                                </div>
+                                <div class="length-bias-stat">
+                                    <span class="length-bias-stat__value" id="length-bias-other">-</span>
+                                    <span class="length-bias-stat__label">Точность, когда правильный ответ не самый длинный</span>
+                                </div>
+                            </div>
+                            <div class="length-bias-panel__hint" id="length-bias-hint"></div>
                         </div>
                     </div>
-                    <div class="length-bias-panel__hint" id="length-bias-hint"></div>
+
+                    <div class="modes-grid">
+                        <button class="mode-card" id="study-mode" type="button" data-mode="study">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-book-2"></use></svg></span>
+                                <span class="mode-chip hidden" id="study-mode-count">0</span>
+                            </div>
+                            <h3>Учёба</h3>
+                            <p>Изучение материала с правильными ответами и объяснениями</p>
+                        </button>
+
+                        <button class="mode-card" id="practice-mode" type="button" data-mode="practice">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-target-arrow"></use></svg></span>
+                                <span class="mode-chip hidden" id="practice-mode-count">0</span>
+                            </div>
+                            <h3>Тренировка</h3>
+                            <p>Прохождение тестов с мгновенной проверкой и разбором ответов</p>
+                        </button>
+
+                        <button class="mode-card" id="exam-mode" type="button" data-mode="exam">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-clipboard-check"></use></svg></span>
+                                <span class="mode-chip hidden" id="exam-mode-count">0</span>
+                            </div>
+                            <h3>Экзамен</h3>
+                            <p>Все вопросы в случайном порядке без подсказок</p>
+                        </button>
+
+                        <button class="mode-card" id="review-mode" type="button" data-mode="review">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-refresh"></use></svg></span>
+                                <span class="mode-chip hidden" id="review-mode-count">0</span>
+                            </div>
+                            <h3>Повторение</h3>
+                            <p>Повторение изученных, отвеченных и сложных вопросов</p>
+                        </button>
+
+                        <button class="mode-card" id="errors-mode" type="button" data-mode="errors">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-alert-circle"></use></svg></span>
+                                <span class="mode-chip hidden" id="errors-mode-count">0</span>
+                            </div>
+                            <h3>Исправление ошибок</h3>
+                            <p>Проработка вопросов с ошибками и ответами наугад</p>
+                        </button>
+
+                        <button class="mode-card mode-card--accent" id="tasks-formulas-mode" type="button" data-mode="tasks-formulas">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-calculator"></use></svg></span>
+                                <span class="mode-chip mode-chip--accent hidden" id="tasks-mode-count">0</span>
+                            </div>
+                            <h3>Задачи и формулы</h3>
+                            <p>Расчётные задания и ключевые формулы экзамена</p>
+                        </button>
+
+                        <button class="mode-card hidden" id="difficult-mode" type="button" data-mode="difficult">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-star"></use></svg></span>
+                                <span class="mode-chip hidden" id="difficult-mode-count">0</span>
+                            </div>
+                            <h3>Сложные вопросы</h3>
+                            <p>Вопросы, которые вы отметили для отдельного повторения</p>
+                        </button>
+
+                        <button class="mode-card mode-card--accent hidden" id="anti-bias-mode" type="button" data-mode="anti-bias">
+                            <div class="mode-card__header">
+                                <span class="mode-icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-ruler-2"></use></svg></span>
+                                <span class="mode-chip mode-chip--accent hidden" id="anti-bias-mode-count">0</span>
+                            </div>
+                            <h3>Анти-подсказка</h3>
+                            <p>Компьютерное зрение: выровненные варианты без подсказки по длине</p>
+                        </button>
+                    </div>
                 </div>
-            </div>
 
-            <!-- Режимы обучения -->
-            <div class="modes-grid">
-                <button class="mode-card" id="study-mode" data-mode="study">
-                    <div class="mode-icon" aria-hidden="true">📚</div>
-                    <h3>УЧЕБА</h3>
-                    <p>Изучение материала с правильными ответами и объяснениями</p>
-                    <span class="mode-chip hidden" id="study-mode-count">0</span>
-                </button>
+                <div id="study-screen" class="screen">
+                    <div class="screen-header">
+                        <button class="btn btn--outline" id="back-from-study" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+                            <span>В меню</span>
+                        </button>
+                        <div class="screen-title-group">
+                            <h2>Учёба</h2>
+                            <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                        </div>
+                        <div class="question-counter" aria-live="polite" aria-atomic="true">
+                            <span id="study-current">1</span> / <span id="study-total">0</span>
+                        </div>
+                    </div>
 
-                <button class="mode-card" id="practice-mode" data-mode="practice">
-                    <div class="mode-icon" aria-hidden="true">🎯</div>
-                    <h3>ТРЕНИРОВКА</h3>
-                    <p>Прохождение тестов с проверкой ответов</p>
-                    <span class="mode-chip hidden" id="practice-mode-count">0</span>
-                </button>
+                    <div class="question-container">
+                        <div class="question-card">
+                            <div class="question-text" id="study-question"></div>
+                            <div class="question-meta" id="study-question-meta"></div>
+                            <div class="answer-summary hidden" id="study-answer-summary"></div>
+                            <div class="options-container" id="study-options"></div>
+                            <div class="explanation-container" id="study-explanation-container">
+                                <div class="explanation-label">Объяснение</div>
+                                <div class="explanation-text" id="study-explanation"></div>
+                            </div>
+                        </div>
+                    </div>
 
-                <button class="mode-card mode-card--accent" id="tasks-formulas-mode" data-mode="tasks-formulas">
-                    <div class="mode-icon" aria-hidden="true">🧮</div>
-                    <h3>ЗАДАЧИ И ФОРМУЛЫ</h3>
-                    <p>Расчётные вопросы и ключевые формулы</p>
-                    <span class="mode-chip mode-chip--accent hidden" id="tasks-mode-count">0</span>
-                </button>
-
-                <button class="mode-card" id="errors-mode" data-mode="errors">
-                    <div class="mode-icon" aria-hidden="true">🔍</div>
-                    <h3>ИСПРАВЛЕНИЕ ОШИБОК</h3>
-                    <p>Повторение вопросов с ошибками</p>
-                    <span class="mode-chip hidden" id="errors-mode-count">0</span>
-                </button>
-
-                <button class="mode-card" id="review-mode" data-mode="review">
-                    <div class="mode-icon" aria-hidden="true">🔄</div>
-                    <h3>ПОВТОРЕНИЕ</h3>
-                    <p>Случайное повторение всех вопросов</p>
-                    <span class="mode-chip hidden" id="review-mode-count">0</span>
-                </button>
-
-                 <button class="mode-card" id="exam-mode" data-mode="exam">
-                    <div class="mode-icon" aria-hidden="true">🧪</div>
-                    <h3>ЭКЗАМЕН</h3>
-                    <p>Все вопросы в случайном порядке, без подсказок</p>
-                    <span class="mode-chip hidden" id="exam-mode-count">0</span>
-                </button>
-
-                <button class="mode-card mode-card--accent" id="anti-bias-mode" data-mode="anti-bias">
-                    <div class="mode-icon" aria-hidden="true">📏</div>
-                    <h3>АНТИ-ПОДСКАЗКА</h3>
-                    <p>Компьютерное зрение: дистракторы удлинены, длина не выдаёт правильный ответ</p>
-                    <span class="mode-chip mode-chip--accent hidden" id="anti-bias-mode-count">0</span>
-                </button>
-            </div>
-        </div>
-
-        <!-- Режим УЧЕБА -->
-        <div id="study-screen" class="screen">
-            <div class="screen-header">
-                <button class="btn btn--outline" id="back-from-study">← Назад</button>
-                <div class="screen-title-group">
-                    <h2>Режим УЧЕБА</h2>
-                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                    <div class="study-controls">
+                        <button class="btn btn--secondary" id="mark-difficult" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-star"></use></svg>
+                            <span>Сложный вопрос</span>
+                        </button>
+                        <button class="btn btn--outline" id="study-prev" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+                            <span>Предыдущий</span>
+                        </button>
+                        <button class="btn btn--primary" id="study-next" type="button">
+                            <span>Понял</span>
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+                        </button>
+                    </div>
                 </div>
-                <div class="question-counter" aria-live="polite" aria-atomic="true">
-                    <span id="study-current">1</span> / <span id="study-total">10</span>
-                </div>
-            </div>
 
-            <div class="question-container">
-                <div class="question-card">
-                    <div class="question-text" id="study-question"></div>
-                    <div class="question-meta" id="study-question-meta"></div>
-                    <div class="answer-summary hidden" id="study-answer-summary"></div>
-                    <div class="options-container" id="study-options"></div>
-                    <div class="explanation-container">
-                        <div class="explanation-label">Объяснение:</div>
-                        <div class="explanation-text" id="study-explanation"></div>
+                <div id="practice-screen" class="screen">
+                    <div class="screen-header">
+                        <button class="btn btn--outline" id="back-from-practice" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+                            <span>В меню</span>
+                        </button>
+                        <div class="screen-title-group">
+                            <h2>Тренировка</h2>
+                            <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                        </div>
+                        <div class="question-counter" aria-live="polite" aria-atomic="true">
+                            <span id="practice-current">1</span> / <span id="practice-total">0</span>
+                        </div>
+                    </div>
+
+                    <div class="practice-stats">
+                        <div class="practice-score" aria-live="polite" aria-atomic="true">
+                            <span class="correct-score"><svg class="icon" aria-hidden="true"><use href="#icon-check"></use></svg><span id="practice-correct">0</span></span>
+                            <span class="wrong-score"><svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg><span id="practice-wrong">0</span></span>
+                        </div>
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="practice-progress"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="question-container">
+                        <div class="question-card">
+                            <div class="question-text" id="practice-question"></div>
+                            <div class="question-meta" id="practice-question-meta"></div>
+                            <div class="length-hidden-banner hidden" id="practice-length-banner" role="status">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-arrows-shuffle"></use></svg>
+                                <span>Высота вариантов выровнена</span>
+                            </div>
+                            <div class="options-container" id="practice-options"></div>
+                            <div class="explanation-container hidden" id="practice-explanation-container">
+                                <div class="explanation-label">Объяснение</div>
+                                <div class="explanation-text" id="practice-explanation"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="practice-controls">
+                        <button class="btn btn--primary" id="practice-submit" type="button">Ответить</button>
+                        <button class="btn btn--secondary hidden" id="practice-guessed" type="button" title="Отметить, что ответ был наугад">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-dice-5"></use></svg>
+                            <span>Наугад</span>
+                        </button>
+                        <button class="btn btn--primary hidden" id="practice-next" type="button">
+                            <span>Далее</span>
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="tasks-formulas-screen" class="screen">
+                    <div class="screen-header">
+                        <button class="btn btn--outline" id="back-from-tasks" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+                            <span>В меню</span>
+                        </button>
+                        <div class="screen-title-group">
+                            <h2>Задачи и формулы</h2>
+                        </div>
+                        <div class="question-counter" aria-live="polite">
+                            <span id="tasks-scope-label">Весь экзамен</span>
+                        </div>
+                    </div>
+
+                    <div class="tasks-hero">
+                        <p>Здесь собраны расчётные задания и вопросы с формулами по всем разделам выбранного экзамена. Выберите режим, чтобы проработать только такие задания.</p>
+                    </div>
+
+                    <div class="stats-grid tasks-stats-grid">
+                        <div class="stat-item">
+                            <div class="stat-number" id="tasks-total">0</div>
+                            <div class="stat-label">Всего задач</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number" id="tasks-studied">0</div>
+                            <div class="stat-label">Изучено</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-number" id="tasks-correct">0</div>
+                            <div class="stat-label">Решено верно</div>
+                        </div>
+                    </div>
+
+                    <div class="progress-container tasks-progress">
+                        <div class="progress-label">Прогресс задач</div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" id="tasks-progress"></div>
+                        </div>
+                        <div class="progress-text" id="tasks-progress-percent">0%</div>
+                    </div>
+
+                    <p class="tasks-empty-note hidden" id="tasks-empty-note" aria-live="polite">
+                        В выбранном экзамене пока нет расчётных задач и формул. Выберите другой экзамен или перейдите к общим режимам.
+                    </p>
+
+                    <div class="tasks-mode-actions">
+                        <button class="tasks-mode-action" type="button" data-task-mode="study">
+                            <span class="tasks-mode-action__icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-book-2"></use></svg></span>
+                            <span class="tasks-mode-action__text">
+                                <span class="tasks-mode-action__title">Учёба</span>
+                                <span class="tasks-mode-action__meta">с объяснениями</span>
+                            </span>
+                        </button>
+                        <button class="tasks-mode-action" type="button" data-task-mode="practice">
+                            <span class="tasks-mode-action__icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-target-arrow"></use></svg></span>
+                            <span class="tasks-mode-action__text">
+                                <span class="tasks-mode-action__title">Тренировка</span>
+                                <span class="tasks-mode-action__meta">с мгновенной проверкой</span>
+                            </span>
+                        </button>
+                        <button class="tasks-mode-action" type="button" data-task-mode="exam">
+                            <span class="tasks-mode-action__icon" aria-hidden="true"><svg class="icon icon--lg"><use href="#icon-clipboard-check"></use></svg></span>
+                            <span class="tasks-mode-action__text">
+                                <span class="tasks-mode-action__title">Экзамен</span>
+                                <span class="tasks-mode-action__meta">без подсказок</span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="exam-screen" class="screen">
+                    <div class="screen-header">
+                        <button class="btn btn--outline" id="back-from-exam" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+                            <span>В меню</span>
+                        </button>
+                        <div class="screen-title-group">
+                            <h2>Экзамен</h2>
+                            <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                        </div>
+                        <div class="question-counter" aria-live="polite" aria-atomic="true">
+                            <span id="exam-current">1</span> / <span id="exam-total">0</span>
+                        </div>
+                    </div>
+
+                    <div class="practice-stats">
+                        <div class="progress-container">
+                            <div class="progress-bar">
+                                <div class="progress-fill" id="exam-progress"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="question-container">
+                        <div class="question-card">
+                            <div class="question-text" id="exam-question"></div>
+                            <div class="question-meta" id="exam-question-meta"></div>
+                            <div class="length-hidden-banner hidden" id="exam-length-banner" role="status">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-arrows-shuffle"></use></svg>
+                                <span>Высота вариантов выровнена</span>
+                            </div>
+                            <div class="options-container" id="exam-options"></div>
+                        </div>
+                    </div>
+
+                    <div class="practice-controls">
+                        <button class="btn btn--primary" id="exam-submit" type="button">Ответить</button>
+                        <button class="btn btn--secondary hidden" id="exam-guessed" type="button" title="Отметить, что ответ был наугад">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-dice-5"></use></svg>
+                            <span>Наугад</span>
+                        </button>
+                        <button class="btn btn--primary hidden" id="exam-next" type="button">
+                            <span>Далее</span>
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div id="errors-screen" class="screen">
+                    <div class="screen-header">
+                        <button class="btn btn--outline" id="back-from-errors" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+                            <span>В меню</span>
+                        </button>
+                        <div class="screen-title-group">
+                            <h2>Исправление ошибок</h2>
+                            <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                        </div>
+                        <div class="question-counter" aria-live="polite" aria-atomic="true">
+                            <span id="errors-current">1</span> / <span id="errors-total">0</span>
+                        </div>
+                    </div>
+
+                    <div class="errors-info" id="errors-info">
+                        <div class="error-attempts">
+                            <span id="error-attempts-label">Ошибок в этом вопросе:</span>
+                            <span id="error-attempts">0</span>
+                        </div>
+                    </div>
+
+                    <div class="question-container">
+                        <div class="question-card">
+                            <div class="question-text" id="errors-question"></div>
+                            <div class="question-meta" id="errors-question-meta"></div>
+                            <div class="length-hidden-banner hidden" id="errors-length-banner" role="status">
+                                <svg class="icon" aria-hidden="true"><use href="#icon-arrows-shuffle"></use></svg>
+                                <span>Высота вариантов выровнена</span>
+                            </div>
+                            <div class="options-container" id="errors-options"></div>
+                            <div class="explanation-container hidden" id="errors-explanation-container">
+                                <div class="explanation-label">Объяснение</div>
+                                <div class="explanation-text" id="errors-explanation"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="errors-controls">
+                        <button class="btn btn--primary" id="errors-submit" type="button">Ответить</button>
+                        <button class="btn btn--secondary hidden" id="errors-guessed" type="button" title="Отметить, что ответ был наугад">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-dice-5"></use></svg>
+                            <span>Наугад</span>
+                        </button>
+                        <button class="btn btn--primary hidden" id="errors-next" type="button">
+                            <span>Далее</span>
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+                        </button>
+                    </div>
+
+                    <div class="no-errors hidden" id="no-errors-message">
+                        <div class="message-card">
+                            <div class="message-card__icon message-card__icon--success" aria-hidden="true">
+                                <svg class="icon icon--xl"><use href="#icon-circle-check"></use></svg>
+                            </div>
+                            <h3>Ошибок нет</h3>
+                            <p>У вас нет вопросов для работы над ошибками.</p>
+                            <button class="btn btn--primary" id="back-from-no-errors" type="button">Вернуться в меню</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="review-screen" class="screen">
+                    <div class="screen-header">
+                        <button class="btn btn--outline" id="back-from-review" type="button">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-left"></use></svg>
+                            <span>В меню</span>
+                        </button>
+                        <div class="screen-title-group">
+                            <h2 id="review-screen-title">Повторение</h2>
+                            <div class="screen-scope-badge hidden" aria-live="polite"></div>
+                        </div>
+                        <div class="question-counter" aria-live="polite" aria-atomic="true">
+                            <span id="review-current">1</span> / <span id="review-total">0</span>
+                        </div>
+                    </div>
+
+                    <div class="question-container">
+                        <div class="question-card">
+                            <div class="question-text" id="review-question"></div>
+                            <div class="question-meta" id="review-question-meta"></div>
+                            <div class="options-container" id="review-options"></div>
+                            <div class="explanation-container" id="review-explanation-container">
+                                <div class="explanation-label">Правильный ответ</div>
+                                <div class="explanation-text" id="review-explanation"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="review-controls">
+                        <button class="btn btn--secondary" id="review-dont-know" type="button">Не помню</button>
+                        <button class="btn btn--primary" id="review-know" type="button">
+                            <span>Помню</span>
+                            <svg class="icon" aria-hidden="true"><use href="#icon-arrow-right"></use></svg>
+                        </button>
+                    </div>
+
+                    <div class="no-reviewed hidden" id="no-reviewed-message">
+                        <div class="message-card">
+                            <div class="message-card__icon" aria-hidden="true">
+                                <svg class="icon icon--xl"><use href="#icon-book-2"></use></svg>
+                            </div>
+                            <h3>Пока нет вопросов для повторения</h3>
+                            <p>Сначала изучите вопросы в режиме «Учёба» или пройдите тренировку.</p>
+                            <button class="btn btn--primary" id="back-from-no-reviewed" type="button">Вернуться в меню</button>
+                        </div>
                     </div>
                 </div>
             </div>
-
-            <div class="study-controls">
-                <button class="btn btn--secondary" id="mark-difficult">⭐ Сложный вопрос</button>
-                <button class="btn btn--outline" id="study-prev">← Назад</button>
-                <button class="btn btn--primary" id="study-next">Понял →</button>
-            </div>
-        </div>
-
-        <!-- Режим ТРЕНИРОВКА -->
-        <div id="practice-screen" class="screen">
-            <div class="screen-header">
-                <button class="btn btn--outline" id="back-from-practice">← Назад</button>
-                <div class="screen-title-group">
-                    <h2>Режим ТРЕНИРОВКА</h2>
-                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
-                </div>
-                <div class="question-counter" aria-live="polite" aria-atomic="true">
-                    <span id="practice-current">1</span> / <span id="practice-total">10</span>
-                </div>
-            </div>
-
-            <div class="practice-stats">
-                <div class="practice-score" aria-live="polite" aria-atomic="true">
-                    <span class="correct-score">✓ <span id="practice-correct">0</span></span>
-                    <span class="wrong-score">✗ <span id="practice-wrong">0</span></span>
-                </div>
-                <div class="progress-container">
-                    <div class="progress-bar">
-                        <div class="progress-fill" id="practice-progress"></div>
-                    </div>
-                </div>
-            </div>
-
-         <div class="question-container">
-                <div class="question-card">
-                    <div class="question-text" id="practice-question"></div>
-                    <div class="question-meta" id="practice-question-meta"></div>
-                    <div class="options-container" id="practice-options"></div>
-                    <div class="explanation-container hidden" id="practice-explanation-container">
-                        <div class="explanation-label">Объяснение:</div>
-                        <div class="explanation-text" id="practice-explanation"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="practice-controls">
-                <button class="btn btn--primary" id="practice-submit">Ответить</button>
-                <button class="btn btn--secondary hidden" id="practice-guessed" title="Отметить, что ответ был наугад">🎲 Наугад</button>
-                <button class="btn btn--primary hidden" id="practice-next">Далее →</button>
-            </div>
-        </div>
-
-        <!-- Режим ЗАДАЧИ И ФОРМУЛЫ -->
-        <div id="tasks-formulas-screen" class="screen">
-            <div class="screen-header">
-                <button class="btn btn--outline" id="back-from-tasks">← В меню</button>
-                <div class="screen-title-group">
-                    <h2>Режим «Задачи и формулы»</h2>
-                </div>
-                <div class="question-counter" aria-live="polite">
-                    <span id="tasks-scope-label">Специальный фильтр</span>
-                </div>
-            </div>
-
-            <div class="tasks-hero">
-                <p>Здесь собраны вопросы, которые требуют расчётов, подстановок в формулы и оценки надёжности. Выберите подходящий режим, чтобы проработать только такие задания.</p>
-            </div>
-
-            <div class="stats-grid tasks-stats-grid">
-                <div class="stat-card">
-                    <div class="stat-number" id="tasks-total">0</div>
-                    <div class="stat-label">Всего задач</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-number" id="tasks-studied">0</div>
-                    <div class="stat-label">Изучено</div>
-                </div>
-                <div class="stat-card">
-                    <div class="stat-number" id="tasks-correct">0</div>
-                    <div class="stat-label">Решено верно</div>
-                </div>
-            </div>
-
-            <div class="progress-container tasks-progress">
-                <div class="progress-label">Прогресс задач</div>
-                <div class="progress-bar">
-                    <div class="progress-fill" id="tasks-progress"></div>
-                </div>
-                <div class="progress-text" id="tasks-progress-percent">0%</div>
-            </div>
-
-            <p class="tasks-empty-note hidden" id="tasks-empty-note" aria-live="polite">
-                Пока нет задач и формул в источнике данных. Добавьте новые вопросы или отключите фильтр.
-            </p>
-
-            <div class="tasks-mode-actions">
-                <button class="tasks-mode-action" data-task-mode="study">
-                    <span class="tasks-mode-action__icon" aria-hidden="true">📚</span>
-                    <span class="tasks-mode-action__text">
-                        <span class="tasks-mode-action__title">Учёба</span>
-                        <span class="tasks-mode-action__meta">с объяснениями</span>
-                    </span>
-                </button>
-                <button class="tasks-mode-action" data-task-mode="practice">
-                    <span class="tasks-mode-action__icon" aria-hidden="true">🎯</span>
-                    <span class="tasks-mode-action__text">
-                        <span class="tasks-mode-action__title">Тренировка</span>
-                        <span class="tasks-mode-action__meta">с мгновенной проверкой</span>
-                    </span>
-                </button>
-                <button class="tasks-mode-action" data-task-mode="exam">
-                    <span class="tasks-mode-action__icon" aria-hidden="true">🧪</span>
-                    <span class="tasks-mode-action__text">
-                        <span class="tasks-mode-action__title">Экзамен</span>
-                        <span class="tasks-mode-action__meta">без подсказок</span>
-                    </span>
-                </button>
-            </div>
-        </div>
-
-         <!-- Режим ЭКЗАМЕН -->
-         <div id="exam-screen" class="screen">
-           <div class="screen-header">
-             <button class="btn btn--outline" id="back-from-exam">← Назад</button>
-             <div class="screen-title-group">
-               <h2>Режим ЭКЗАМЕН</h2>
-               <div class="screen-scope-badge hidden" aria-live="polite"></div>
-             </div>
-              <div class="question-counter" aria-live="polite" aria-atomic="true">
-                <span id="exam-current">1</span> / <span id="exam-total">0</span>
-              </div>
-           </div>
-
-           <div class="practice-stats">
-             <div class="progress-container">
-               <div class="progress-bar">
-                 <div class="progress-fill" id="exam-progress"></div>
-               </div>
-             </div>
-           </div>
-
-           <div class="question-container">
-             <div class="question-card">
-               <div class="question-text" id="exam-question"></div>
-               <div class="question-meta" id="exam-question-meta"></div>
-               <div class="options-container" id="exam-options"></div>
-               <!-- В экзамене объяснений и подсветки верности до конца нет -->
-             </div>
-           </div>
-
-           <div class="practice-controls">
-             <button class="btn btn--primary" id="exam-submit">Ответить</button>
-             <button class="btn btn--secondary hidden" id="exam-guessed" title="Отметить, что ответ был наугад">🎲 Наугад</button>
-             <button class="btn btn--primary hidden" id="exam-next">Далее →</button>
-           </div>
-         </div>
-
-        <!-- Режим ИСПРАВЛЕНИЕ ОШИБОК -->
-        <div id="errors-screen" class="screen">
-            <div class="screen-header">
-                <button class="btn btn--outline" id="back-from-errors">← Назад</button>
-                <div class="screen-title-group">
-                    <h2>Исправление ошибок</h2>
-                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
-                </div>
-                <div class="question-counter" aria-live="polite" aria-atomic="true">
-                    <span id="errors-current">1</span> / <span id="errors-total">0</span>
-                </div>
-            </div>
-
-            <div class="errors-info">
-                <div class="error-attempts">Ошибок в этом вопросе: <span id="error-attempts">0</span></div>
-            </div>
-
-            <div class="question-container">
-                <div class="question-card">
-                    <div class="question-text" id="errors-question"></div>
-                    <div class="question-meta" id="errors-question-meta"></div>
-                    <div class="options-container" id="errors-options"></div>
-                    <div class="explanation-container hidden" id="errors-explanation-container">
-                        <div class="explanation-label">Объяснение:</div>
-                        <div class="explanation-text" id="errors-explanation"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="errors-controls">
-                <button class="btn btn--primary" id="errors-submit">Ответить</button>
-                <button class="btn btn--secondary hidden" id="errors-guessed" title="Отметить, что ответ был наугад">🎲 Наугад</button>
-                <button class="btn btn--primary hidden" id="errors-next">Далее →</button>
-            </div>
-
-            <div class="no-errors hidden" id="no-errors-message">
-                <div class="message-card">
-                    <h3>🎉 Отлично!</h3>
-                    <p>У вас нет ошибок для исправления</p>
-                    <button class="btn btn--primary" id="back-from-no-errors">Вернуться в меню</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Режим ПОВТОРЕНИЕ -->
-        <div id="review-screen" class="screen">
-            <div class="screen-header">
-                <button class="btn btn--outline" id="back-from-review">← Назад</button>
-                <div class="screen-title-group">
-                    <h2>Режим ПОВТОРЕНИЕ</h2>
-                    <div class="screen-scope-badge hidden" aria-live="polite"></div>
-                </div>
-                <div class="question-counter" aria-live="polite" aria-atomic="true">
-                    <span id="review-current">1</span> / <span id="review-total">0</span>
-                </div>
-            </div>
-
-            <div class="question-container">
-                <div class="question-card">
-                    <div class="question-text" id="review-question"></div>
-                    <div class="question-meta" id="review-question-meta"></div>
-                    <div class="options-container" id="review-options"></div>
-                    <div class="explanation-container">
-                        <div class="explanation-label">Правильный ответ:</div>
-                        <div class="explanation-text" id="review-explanation"></div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="review-controls">
-                <button class="btn btn--secondary" id="review-dont-know">Не помню</button>
-                <button class="btn btn--primary" id="review-know">Помню →</button>
-            </div>
-
-            <div class="no-reviewed hidden" id="no-reviewed-message">
-                <div class="message-card">
-                    <h3>📖 Начните изучение</h3>
-                    <p>Сначала изучите вопросы в других режимах</p>
-                    <button class="btn btn--primary" id="back-from-no-reviewed">Вернуться в меню</button>
-                </div>
-            </div>
-        </div>
-        </div>
         </main>
-        </div>
+    </div>
 
-    <div id="shortcut-help-panel" class="shortcut-help" role="dialog" aria-modal="false" aria-hidden="true" aria-labelledby="shortcut-help-title">
+    <div id="shortcut-help-panel" class="shortcut-help" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="shortcut-help-title" inert>
         <div class="shortcut-help__content">
             <div class="shortcut-help__header">
                 <h2 id="shortcut-help-title">Горячие клавиши</h2>
-                <button id="shortcut-help-close" class="shortcut-help__close" type="button" aria-label="Закрыть подсказку">×</button>
+                <button id="shortcut-help-close" class="shortcut-help__close" type="button" aria-label="Закрыть подсказку">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-x"></use></svg>
+                </button>
             </div>
             <div class="shortcut-help__body">
-                <p class="shortcut-help__description">Используйте клавиатуру, чтобы быстрее переключаться между режимами и отвечать на вопросы.</p>
+                <p class="shortcut-help__description">Используйте клавиатуру, чтобы быстрее переключаться между режимами и отвечать на вопросы. Сочетания работают на русской и английской раскладке.</p>
                 <dl class="shortcut-list">
                     <div class="shortcut-list__item">
-                        <dt>? или Shift+/</dt>
+                        <dt><kbd>?</kbd></dt>
                         <dd>Показать или скрыть подсказку</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>Esc</dt>
-                        <dd>Закрыть подсказку или вернуться в главное меню</dd>
+                        <dt><kbd>Esc</kbd></dt>
+                        <dd>Закрыть подсказку, панель или вернуться в главное меню</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>1–9</dt>
+                        <dt><kbd>1-9</kbd></dt>
                         <dd>Выбрать вариант ответа</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>Enter</dt>
-                        <dd>Подтвердить ответ или перейти дальше</dd>
+                        <dt><kbd>Enter</kbd></dt>
+                        <dd>Подтвердить ответ или перейти к следующему вопросу</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>N</dt>
+                        <dt><kbd>N</kbd></dt>
                         <dd>Следующий вопрос</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>D</dt>
-                        <dd>Добавить или убрать вопрос из списка сложных</dd>
+                        <dt><kbd>←</kbd> / <kbd>→</kbd></dt>
+                        <dd>Предыдущий и следующий вопрос в режиме «Учёба»</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>G</dt>
+                        <dt><kbd>Пробел</kbd></dt>
+                        <dd>Раскрыть ответ билета в режиме «Повторение»</dd>
+                    </div>
+                    <div class="shortcut-list__item">
+                        <dt><kbd>D</kbd></dt>
+                        <dd>Добавить или убрать вопрос из списка сложных в режиме «Учёба»</dd>
+                    </div>
+                    <div class="shortcut-list__item">
+                        <dt><kbd>G</kbd></dt>
                         <dd>Отметить, что ответ был наугад (после правильного ответа)</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>M</dt>
+                        <dt><kbd>M</kbd></dt>
                         <dd>Вернуться в главное меню</dd>
                     </div>
-                    <div class="shortcut-list__group-label">Быстрый выбор режима</div>
+                </dl>
+                <h3 class="shortcut-list__group-label">Быстрый выбор режима</h3>
+                <dl class="shortcut-list">
                     <div class="shortcut-list__item">
-                        <dt>S</dt>
+                        <dt><kbd>S</kbd></dt>
                         <dd>Режим «Учёба»</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>P</dt>
+                        <dt><kbd>P</kbd></dt>
                         <dd>Режим «Тренировка»</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>E</dt>
+                        <dt><kbd>E</kbd></dt>
                         <dd>Режим «Экзамен»</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>R</dt>
+                        <dt><kbd>R</kbd></dt>
                         <dd>Режим «Повторение»</dd>
                     </div>
                     <div class="shortcut-list__item">
-                        <dt>O</dt>
+                        <dt><kbd>O</kbd></dt>
                         <dd>Режим «Исправление ошибок»</dd>
+                    </div>
+                    <div class="shortcut-list__item">
+                        <dt><kbd>T</kbd></dt>
+                        <dd>Режим «Задачи и формулы»</dd>
                     </div>
                 </dl>
             </div>

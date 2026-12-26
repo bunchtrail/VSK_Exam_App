@@ -33,8 +33,16 @@ if (!token) {
 }
 
 startBot({ token })
-  .then(() => {
+  .then((bot) => {
     console.log('Telegram bot started successfully.');
+    const shutdown = (signal) => {
+      console.log(`Received ${signal}, stopping polling...`);
+      Promise.resolve(bot.stopPolling())
+        .catch(() => {})
+        .finally(() => process.exit(0));
+    };
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
+    process.once('SIGINT', () => shutdown('SIGINT'));
   })
   .catch((error) => {
     console.error('Failed to start Telegram bot:', error);
